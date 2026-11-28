@@ -14,7 +14,7 @@ What it does:
 
 ```bash
 python -m pip install -e .                 # CPU
-python -m pip install -e . "jax[cuda12]"   # NVIDIA GPU (see the JAX installation guide)
+python -m pip install -e . "jax[cuda13]"   # NVIDIA GPU, CUDA 13 as tested (see the JAX installation guide)
 python -m pip install -e ".[cs,plot,test]" # conditional spectra (pygmm), plots, tests
 ```
 
