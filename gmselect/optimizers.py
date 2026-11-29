@@ -23,7 +23,7 @@ Everything after the pool is built runs inside one ``jax.jit`` call.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 import time
 
@@ -54,7 +54,12 @@ class Pool:
     max_suite: int            # largest suite meeting band and event cap
 
 
-def build_pool(problem: SelectionProblem, extra_factor: float = 3.0, max_pool: int = 8192) -> Pool:
+def build_pool(problem: SelectionProblem, extra_factor: float = 3.0, max_pool: int | None = None) -> Pool:
+    """Candidate records of a problem: every valid record that some admissible
+    shift puts inside the band.  When these cannot fill the suite, the valid
+    records closest to the band are added.  ``max_pool`` keeps only the first
+    ``max_pool`` candidates in database order, with a warning; by default all
+    are kept."""
     lo, hi = problem.feasible_shift_interval()
     feas = (lo <= hi) & problem.valid
     c_lo_b, c_hi_b = problem.log_scale_bounds
@@ -65,12 +70,23 @@ def build_pool(problem: SelectionProblem, extra_factor: float = 3.0, max_pool: i
         # records so the soft penalty can choose among them.
         viol = _min_violation(problem)
         order = np.argsort(np.where(problem.valid & ~feas, viol, np.inf), kind="stable")
-        need = int(min(max_pool - len(rows), max(extra_factor * problem.n_select * 5, 256)))
+        need = int(max(extra_factor * problem.n_select * 5, 256))
         extra = order[:need]
         extra = extra[np.isfinite(viol[extra]) & problem.valid[extra]]
         rows = np.concatenate([rows, extra])
-    if len(rows) > max_pool:
+    if max_pool is not None and len(rows) > max_pool:
+        import warnings
+
+        warnings.warn(
+            f"The candidate pool was cut from {len(rows)} to {max_pool} records (max_pool): "
+            "the search will not see the others.",
+            RuntimeWarning,
+            stacklevel=3,
+        )
         rows = rows[:max_pool]
+        kept = rows[feas[rows]]
+        counts = np.unique(problem.eqid[kept], return_counts=True)[1] if len(kept) else np.zeros(0, int)
+        max_suite = int(np.minimum(counts, problem.max_per_event).sum())
     # Shrink feasible intervals slightly so float32 rounding cannot step
     # outside the band.
     shrink = np.minimum(1e-4, 0.25 * np.maximum(hi[rows] - lo[rows], 0.0))
@@ -244,8 +260,30 @@ def _suite_value(k: Consts, sel, c):
     return jnp.sum(k.lam_mu * m * m + k.lam_sd * (s - k.sd) ** 2) + k.rho * jnp.sum(viol * viol)
 
 
-def _record_scores(k: Consts, s1, s2, n, n_grid: int, n_golden: int, scale_grid=None):
-    """Best objective and log-shift for every pool record added to a base suite."""
+def _record_scores(k: Consts, s1, s2, n, n_grid: int, n_golden: int, scale_grid=None, fixed_scales=False, chunk=0):
+    """Best objective and log-shift for every pool record added to a base suite.
+    With ``chunk`` > 0 the records are scored in blocks of that size, one after
+    the other, so the working arrays hold ``chunk`` records at a time."""
+    m = k.x.shape[0]
+    if not chunk or m <= chunk:
+        return _score_block(k, s1, s2, n, n_grid, n_golden, scale_grid, fixed_scales)
+    n_blocks = -(-m // chunk)
+    pad = n_blocks * chunk - m
+
+    def blocks(a):  # (M, ...) -> (n_blocks, chunk, ...); the last block is filled with copies of record 0
+        a = jnp.concatenate([a, jnp.broadcast_to(a[:1], (pad,) + a.shape[1:])]) if pad else a
+        return a.reshape((n_blocks, chunk) + a.shape[1:])
+
+    def one(args):
+        x, c_lo, c_hi, hard = args
+        kb = replace(k, x=x, c_lo=c_lo, c_hi=c_hi, hard=hard)
+        return _score_block(kb, s1, s2, n, n_grid, n_golden, scale_grid, fixed_scales)
+
+    g, c = jax.lax.map(one, (blocks(k.x), blocks(k.c_lo), blocks(k.c_hi), blocks(k.hard)))
+    return g.reshape(-1)[:m], c.reshape(-1)[:m]
+
+
+def _score_block(k: Consts, s1, s2, n, n_grid: int, n_golden: int, scale_grid=None, fixed_scales=False):
     if scale_grid is not None:
         # Discrete scale grid (classical setting): no refinement.  For a
         # band-feasible record, grid values that put any coordinate outside the
@@ -259,6 +297,9 @@ def _record_scores(k: Consts, s1, s2, n, n_grid: int, n_golden: int, scale_grid=
         j = jnp.argmin(g, axis=1)
         idx = jnp.arange(k.x.shape[0])
         return g[idx, j], cs[idx, j]
+    if fixed_scales:
+        # Conditional scaling or no scaling: each record has one admissible shift.
+        return _g(k, k.x + k.c_lo[:, None] * k.alpha, s1, s2, n), k.c_lo
     t = jnp.linspace(0.0, 1.0, n_grid)
     width = k.c_hi - k.c_lo
     cs = k.c_lo[:, None] + width[:, None] * t[None, :]
@@ -274,14 +315,28 @@ def _record_scores(k: Consts, s1, s2, n, n_grid: int, n_golden: int, scale_grid=
     def f_of(c):
         return _g(k, k.x + c[:, None] * k.alpha, s1, s2, n)
 
-    def body(_, ab):
-        a, b = ab
+    def shrink(a, b, c1, c2, f1, f2):
+        left = f1 < f2
+        return left, jnp.where(left, a, c1), jnp.where(left, c2, b)
+
+    def body(_, state):
+        # One new evaluation per step: the interior point that stays inside the
+        # shrunk interval keeps its value.
+        a, b, c1, c2, f1, f2 = state
+        left, a, b = shrink(a, b, c1, c2, f1, f2)
+        c_new = jnp.where(left, b - phi * (b - a), a + phi * (b - a))
+        f_new = f_of(c_new)
+        return (
+            a, b,
+            jnp.where(left, c_new, c2), jnp.where(left, c1, c_new),
+            jnp.where(left, f_new, f2), jnp.where(left, f1, f_new),
+        )
+
+    if n_golden > 0:
         c1 = b - phi * (b - a)
         c2 = a + phi * (b - a)
-        left = f_of(c1) < f_of(c2)
-        return jnp.where(left, a, c1), jnp.where(left, c2, b)
-
-    a, b = jax.lax.fori_loop(0, n_golden, body, (a, b))
+        state = jax.lax.fori_loop(0, n_golden - 1, body, (a, b, c1, c2, f_of(c1), f_of(c2)))
+        _, a, b = shrink(*state)
     c = 0.5 * (a + b)
     gc = f_of(c)
     g0 = g[jnp.arange(g.shape[0]), j]
@@ -296,15 +351,17 @@ def _state_from(k: Consts, sel, c, n_events: int):
     return y, jnp.sum(y, 0), jnp.sum(y * y, 0), used, counts
 
 
-def _slot_candidates(k, sel, y, s1, s2, used, counts, j, n, n_grid, n_golden, scale_grid):
-    """Scores of all pool records for slot j (others fixed), masked by eligibility."""
+def _free_slot(k, sel, y, s1, s2, used, counts, j):
+    """Sums, used flags and event counts of the suite without slot j."""
     old = sel[j]
-    b1 = s1 - y[j]
-    b2 = s2 - y[j] * y[j]
-    used_o = used.at[old].set(False)
-    counts_o = counts.at[k.event[old]].add(-1)
+    return s1 - y[j], s2 - y[j] * y[j], used.at[old].set(False), counts.at[k.event[old]].add(-1)
+
+
+def _slot_candidates(k, sel, y, s1, s2, used, counts, j, n, n_grid, n_golden, scale_grid, fixed_scales=False, chunk=0):
+    """Scores of all pool records for slot j (others fixed), masked by eligibility."""
+    b1, b2, used_o, counts_o = _free_slot(k, sel, y, s1, s2, used, counts, j)
     elig = (~used_o) & (counts_o[k.event] < k.cap) & k.ok
-    g, cbest = _record_scores(k, b1, b2, n, n_grid, n_golden, scale_grid)
+    g, cbest = _record_scores(k, b1, b2, n, n_grid, n_golden, scale_grid, fixed_scales, chunk)
     g = jnp.where(elig, g, BIG)
     g_cur = _g(k, y[j], b1, b2, n)
     return g, cbest, g_cur, b1, b2, used_o, counts_o
@@ -354,7 +411,7 @@ def _scale_newton(k: Consts, sel, c, n_iter: int = 20):
 
 def _coordinate_descent(
     k, sel, c, n_events, max_sweeps, n_grid, n_golden, scale_grid, tol=1e-7, fixed_sweeps=False, sweep_tol=1e-6,
-    joint_scales=True,
+    joint_scales=True, fixed_scales=False, chunk=0,
 ):
     """Sweeps of slot steps.  With continuous scales each sweep ends with a
     joint step on all scale factors (``_scale_newton``).  Stops when a sweep
@@ -362,7 +419,7 @@ def _coordinate_descent(
     ``max_sweeps``; the classical fixed-pass rule runs exactly ``max_sweeps``."""
     n = jnp.float32(sel.shape[0])
     nsel = sel.shape[0]
-    joint = joint_scales and scale_grid is None and not fixed_sweeps
+    joint = joint_scales and scale_grid is None and not fixed_sweeps and not fixed_scales
     y, s1, s2, used, counts = _state_from(k, sel, c, n_events)
 
     def sweep(state):
@@ -371,7 +428,7 @@ def _coordinate_descent(
         def slot(carry, j):
             sel, c, y, s1, s2, used, counts, improved = carry
             g, cb, g_cur, b1, b2, used_o, counts_o = _slot_candidates(
-                k, sel, y, s1, s2, used, counts, j, n, n_grid, n_golden, scale_grid
+                k, sel, y, s1, s2, used, counts, j, n, n_grid, n_golden, scale_grid, fixed_scales, chunk
             )
             r = jnp.argmin(g)
             take = g[r] < g_cur - tol * jnp.maximum(1.0, jnp.abs(g_cur))
@@ -406,7 +463,7 @@ def _coordinate_descent(
     return state[0], state[1], state[-1]
 
 
-def _steepest(k, sel, c, n_events, max_iter, n_grid, n_golden, tol=1e-7, joint_scales=True):
+def _steepest(k, sel, c, n_events, max_iter, n_grid, n_golden, tol=1e-7, joint_scales=True, fixed_scales=False, chunk=0):
     n = jnp.float32(sel.shape[0])
     nsel = sel.shape[0]
     y, s1, s2, used, counts = _state_from(k, sel, c, n_events)
@@ -416,16 +473,16 @@ def _steepest(k, sel, c, n_events, max_iter, n_grid, n_golden, tol=1e-7, joint_s
         sel, c, y, s1, s2, used, counts, f, _, it = state
 
         def per_slot(j):
-            g, cb, g_cur, *_ = _slot_candidates(k, sel, y, s1, s2, used, counts, j, n, n_grid, n_golden, None)
+            g, cb, g_cur, *_ = _slot_candidates(
+                k, sel, y, s1, s2, used, counts, j, n, n_grid, n_golden, None, fixed_scales, chunk
+            )
             r = jnp.argmin(g)
             return g[r] - g_cur, r, cb[r]
 
         delta, rs, cs = jax.lax.map(per_slot, jnp.arange(nsel))
         j = jnp.argmin(delta)
         ok = delta[j] < -tol * jnp.maximum(1.0, jnp.abs(f))
-        _, _, _, b1, b2, used_o, counts_o = _slot_candidates(
-            k, sel, y, s1, s2, used, counts, j, n, 2, 0, None
-        )
+        b1, b2, used_o, counts_o = _free_slot(k, sel, y, s1, s2, used, counts, j)
         new = _apply(k, sel, c, y, used_o, counts_o, b1, b2, j, rs[j], cs[j])
         pick = lambda a, b: jax.tree.map(lambda u, v: jnp.where(ok, u, v), a, b)
         sel, c, y, s1, s2, used, counts = pick(new, (sel, c, y, s1, s2, used, counts))
@@ -434,15 +491,15 @@ def _steepest(k, sel, c, n_events, max_iter, n_grid, n_golden, tol=1e-7, joint_s
     state = (sel, c, y, s1, s2, used, counts, f0, jnp.bool_(True), jnp.int32(0))
     state = jax.lax.while_loop(lambda s: s[-2] & (s[-1] < max_iter), one, state)
     sel = state[0]
-    c = _scale_newton(k, sel, state[1])[0] if joint_scales else state[1]
+    c = _scale_newton(k, sel, state[1])[0] if joint_scales and not fixed_scales else state[1]
     return sel, c, state[-1]
 
 
 def _random_suite(k: Consts, key, nsel: int, n_events: int):
     """Uniform random suite that respects uniqueness and the event cap,
-    preferring band-feasible records (finite interval)."""
+    taking band-feasible records before the others."""
     m = k.x.shape[0]
-    pref = (k.c_hi >= k.c_lo).astype(jnp.float32)
+    pref = k.hard.astype(jnp.float32)
 
     def pick(carry, kk):
         used, counts = carry
@@ -461,7 +518,10 @@ def _random_suite(k: Consts, key, nsel: int, n_events: int):
     return sel.astype(jnp.int32), c
 
 
-def _anneal_chain(k, key, sel, c, n_events, n_steps, t0, t1, n_grid, n_golden, max_sweeps, a_grid, a_golden, joint_scales=True):
+def _anneal_chain(
+    k, key, sel, c, n_events, n_steps, t0, t1, n_grid, n_golden, max_sweeps, a_grid, a_golden, joint_scales=True,
+    fixed_scales=False, chunk=0,
+):
     n = jnp.float32(sel.shape[0])
     nsel = sel.shape[0]
     y, s1, s2, used, counts = _state_from(k, sel, c, n_events)
@@ -474,14 +534,16 @@ def _anneal_chain(k, key, sel, c, n_events, n_steps, t0, t1, n_grid, n_golden, m
         temp, kk, it = inp
         j = it % nsel
         g, cb, g_cur, b1, b2, used_o, counts_o = _slot_candidates(
-            k, sel, y, s1, s2, used, counts, j, n, a_grid, a_golden, None
+            k, sel, y, s1, s2, used, counts, j, n, a_grid, a_golden, None, fixed_scales, chunk
         )
         logits = -(g - jnp.min(g)) / (temp * jnp.maximum(jnp.abs(f), 1e-6))
         logits = jnp.where(g < BIG, logits, -jnp.inf)
         r = jax.random.categorical(kk, logits)
         out = _apply(k, sel, c, y, used_o, counts_o, b1, b2, j, r, cb[r])
         sel, c, y, s1, s2, used, counts = out
-        f = f - g_cur + g[r]
+        # Running value, replaced by the exact one at the end of each sweep so
+        # that single-precision updates do not accumulate.
+        f = jnp.where(j == nsel - 1, _suite_value(k, sel, c), f - g_cur + g[r])
         better = f < best_f
         best_sel = jnp.where(better, sel, best_sel)
         best_c = jnp.where(better, c, best_c)
@@ -493,29 +555,47 @@ def _anneal_chain(k, key, sel, c, n_events, n_steps, t0, t1, n_grid, n_golden, m
     carry = (sel, c, y, s1, s2, used, counts, f, sel, c, f)
     carry, _ = jax.lax.scan(step, carry, (temps, keys, jnp.arange(n_steps)))
     best_sel, best_c = carry[8], carry[9]
-    sel, c, _ = _coordinate_descent(k, best_sel, best_c, n_events, max_sweeps, n_grid, n_golden, None, joint_scales=joint_scales)
+    sel, c, _ = _coordinate_descent(
+        k, best_sel, best_c, n_events, max_sweeps, n_grid, n_golden, None, joint_scales=joint_scales,
+        fixed_scales=fixed_scales, chunk=chunk,
+    )
     return sel, c, _suite_value(k, sel, c)
 
 
-@partial(jax.jit, static_argnames=("n_events", "max_sweeps", "n_grid", "n_golden", "fixed_sweeps", "joint_scales"))
-def _cd_kernel(k, sel, c, scale_grid, *, n_events, max_sweeps, n_grid, n_golden, fixed_sweeps, joint_scales=True):
+@partial(
+    jax.jit,
+    static_argnames=("n_events", "max_sweeps", "n_grid", "n_golden", "fixed_sweeps", "joint_scales", "fixed_scales", "chunk"),
+)
+def _cd_kernel(
+    k, sel, c, scale_grid, *, n_events, max_sweeps, n_grid, n_golden, fixed_sweeps, joint_scales=True, fixed_scales=False,
+    chunk=0,
+):
     sel, c, it = _coordinate_descent(
-        k, sel, c, n_events, max_sweeps, n_grid, n_golden, scale_grid, fixed_sweeps=fixed_sweeps, joint_scales=joint_scales
+        k, sel, c, n_events, max_sweeps, n_grid, n_golden, scale_grid, fixed_sweeps=fixed_sweeps, joint_scales=joint_scales,
+        fixed_scales=fixed_scales, chunk=chunk,
     )
     return sel, c, it, _suite_value(k, sel, c)
 
 
-@partial(jax.jit, static_argnames=("n_events", "max_iter", "n_grid", "n_golden", "joint_scales"))
-def _steepest_kernel(k, sel, c, *, n_events, max_iter, n_grid, n_golden, joint_scales=True):
-    sel, c, it = _steepest(k, sel, c, n_events, max_iter, n_grid, n_golden, joint_scales=joint_scales)
+@partial(jax.jit, static_argnames=("n_events", "max_iter", "n_grid", "n_golden", "joint_scales", "fixed_scales", "chunk"))
+def _steepest_kernel(k, sel, c, *, n_events, max_iter, n_grid, n_golden, joint_scales=True, fixed_scales=False, chunk=0):
+    sel, c, it = _steepest(
+        k, sel, c, n_events, max_iter, n_grid, n_golden, joint_scales=joint_scales, fixed_scales=fixed_scales, chunk=chunk
+    )
     return sel, c, it, _suite_value(k, sel, c)
 
 
 @partial(
     jax.jit,
-    static_argnames=("nsel", "n_events", "n_chains", "n_steps", "n_grid", "n_golden", "max_sweeps", "chain_batch", "a_grid", "a_golden", "joint_scales"),
+    static_argnames=(
+        "nsel", "n_events", "n_chains", "n_steps", "n_grid", "n_golden", "max_sweeps", "chain_batch", "a_grid", "a_golden",
+        "joint_scales", "fixed_scales", "chunk",
+    ),
 )
-def _anneal_kernel(k, key, init_sel, init_c, t0, t1, *, nsel, n_events, n_chains, n_steps, n_grid, n_golden, max_sweeps, chain_batch, a_grid, a_golden, joint_scales=True):
+def _anneal_kernel(
+    k, key, init_sel, init_c, t0, t1, *, nsel, n_events, n_chains, n_steps, n_grid, n_golden, max_sweeps, chain_batch,
+    a_grid, a_golden, joint_scales=True, fixed_scales=False, chunk=0,
+):
     keys = jax.random.split(key, 2 * n_chains).reshape(2, n_chains, 2)
     starts = jax.vmap(lambda kk: _random_suite(k, kk, nsel, n_events))(keys[0])
     sels = starts[0].at[0].set(init_sel)
@@ -523,7 +603,10 @@ def _anneal_kernel(k, key, init_sel, init_c, t0, t1, *, nsel, n_events, n_chains
 
     def run(args):
         kk, s, c = args
-        return _anneal_chain(k, kk, s, c, n_events, n_steps, t0, t1, n_grid, n_golden, max_sweeps, a_grid, a_golden, joint_scales)
+        return _anneal_chain(
+            k, kk, s, c, n_events, n_steps, t0, t1, n_grid, n_golden, max_sweeps, a_grid, a_golden, joint_scales,
+            fixed_scales, chunk,
+        )
 
     batched = jax.vmap(run)
     nb = n_chains // chain_batch
@@ -701,6 +784,8 @@ def optimize(
     initial: tuple[np.ndarray, np.ndarray] | None = None,
     n_passes: int = 2,
     joint_scales: bool = True,
+    score_chunk: int | None = None,
+    max_pool: int | None = None,
 ) -> OptimizeResult:
     """Select ``problem.n_select`` records.
 
@@ -720,30 +805,24 @@ def optimize(
     ``joint_scales``: end each coordinate-descent sweep with a joint step on all
     scale factors (continuous scales only); ``False`` reproduces one-at-a-time
     scale updates, for ablation.
+    ``score_chunk``: candidate records scored at a time; ``None`` chooses it from
+    the pool size so that memory stays bounded, 0 scores all records at once.
+    ``max_pool``: keep at most this many candidate records (default: all).
     """
     t_start = time.perf_counter()
-    pool = pool or build_pool(problem)
+    fixed_scales = _has_fixed_scales(problem)
+    if fixed_scales and scale_grid is not None:
+        raise ValueError("scale_grid cannot be used when scale factors are fixed (conditional scaling or is_scaled=False).")
+    pool = pool or build_pool(problem, max_pool=max_pool)
     m = len(pool.records)
     nsel = problem.n_select
-    if pool.max_suite < nsel:
-        import warnings
-
-        band = problem.smallest_feasible_band()
-        hint = (
-            f" A band of {band:.2f} sigma would admit {nsel} records."
-            if band is not None
-            else " Relax the event cap or the scale limits."
-        )
-        warnings.warn(
-            f"No suite of {nsel} records meets the band, event-cap and scale constraints "
-            f"(largest feasible suite: {pool.max_suite}). The result will contain "
-            f"band-violating records.{hint}",
-            RuntimeWarning,
-            stacklevel=2,
-        )
+    _warn_if_infeasible(problem, pool)
     if m < nsel:
         raise ValueError(f"Only {m} candidate records for a suite of {nsel}.")
     k = make_consts(problem, pool)
+    points = 1 if fixed_scales else (len(scale_grid) if scale_grid is not None else n_grid)
+    parallel = min(chain_batch, n_chains) if method == "anneal" else 1
+    chunk = _score_chunk(score_chunk, m, int(k.x.shape[1]), points, parallel)
     if device is not None:
         if isinstance(device, str):
             from .devices import select_device
@@ -783,6 +862,7 @@ def optimize(
             n_events=pool.n_events,
             max_sweeps=n_passes if fixed else max_sweeps,
             n_grid=n_grid, n_golden=n_golden, fixed_sweeps=fixed, joint_scales=joint_scales,
+            fixed_scales=fixed_scales, chunk=chunk,
         )
     elif method == "anneal":
         chain_batch = min(chain_batch, n_chains)
@@ -794,13 +874,14 @@ def optimize(
             n_steps=steps, n_grid=n_grid, n_golden=n_golden,
             max_sweeps=max_sweeps, chain_batch=chain_batch,
             a_grid=anneal_grid, a_golden=anneal_golden, joint_scales=joint_scales,
+            fixed_scales=fixed_scales, chunk=chunk,
         )
         it = jnp.int32(steps)
         info["chain_objectives"] = np.asarray(fs)
         if polish:
             sel, c, it2, f = _steepest_kernel(
                 k, sel, c, n_events=pool.n_events, max_iter=10 * nsel, n_grid=n_grid, n_golden=n_golden,
-                joint_scales=joint_scales,
+                joint_scales=joint_scales, fixed_scales=fixed_scales, chunk=chunk,
             )
             info["polish_iterations"] = int(it2)
     else:
@@ -820,15 +901,56 @@ def optimize(
     )
 
 
+def _warn_if_infeasible(problem: SelectionProblem, pool: Pool, stacklevel: int = 3) -> None:
+    nsel = problem.n_select
+    if pool.max_suite >= nsel:
+        return
+    import warnings
+
+    band = problem.smallest_feasible_band()
+    hint = (
+        f" A band of {band:.2f} sigma would admit {nsel} records."
+        if band is not None
+        else " Relax the event cap or the scale limits."
+    )
+    warnings.warn(
+        f"No suite of {nsel} records meets the band, event-cap and scale constraints "
+        f"(largest feasible suite: {pool.max_suite}). The result will contain "
+        f"band-violating records.{hint}",
+        RuntimeWarning,
+        stacklevel=stacklevel,
+    )
+
+
+def _has_fixed_scales(problem: SelectionProblem) -> bool:
+    """One admissible shift per record: conditional scaling, or no scaling."""
+    return problem.fixed_log_scale is not None or not problem.is_scaled
+
+
+SCORE_ELEMENTS = 2**28  # numbers in one scoring array (1 GiB in single precision) before records are scored in blocks
+
+
+def _score_chunk(score_chunk, m: int, dims: int, grid_points: int, parallel: int) -> int:
+    """Block size for candidate scoring (0: all records at once).  ``score_chunk``
+    None picks the largest block that keeps one scoring array, of shape
+    (parallel suites, records, grid points, coordinates), within ``SCORE_ELEMENTS``."""
+    if score_chunk is not None:
+        return int(score_chunk) if 0 < int(score_chunk) < m else 0
+    block = SCORE_ELEMENTS // max(parallel * grid_points * dims, 1)
+    return 0 if block >= m else max(int(block), 64)
+
+
 # --------------------------------------------------------------------------
 # Batched selection: many target sets in one device call
 # --------------------------------------------------------------------------
 
 
-@partial(jax.jit, static_argnames=("n_events", "max_sweeps", "n_grid", "n_golden"))
-def _cd_batch_kernel(k, sel, c, *, n_events, max_sweeps, n_grid, n_golden):
+@partial(jax.jit, static_argnames=("n_events", "max_sweeps", "n_grid", "n_golden", "fixed_scales", "chunk"))
+def _cd_batch_kernel(k, sel, c, *, n_events, max_sweeps, n_grid, n_golden, fixed_scales=False, chunk=0):
     def one(kk, s, cc):
-        s, cc, it = _coordinate_descent(kk, s, cc, n_events, max_sweeps, n_grid, n_golden, None)
+        s, cc, it = _coordinate_descent(
+            kk, s, cc, n_events, max_sweeps, n_grid, n_golden, None, fixed_scales=fixed_scales, chunk=chunk
+        )
         return s, cc, it, _suite_value(kk, s, cc)
 
     return jax.vmap(one)(k, sel, c)
@@ -842,15 +964,24 @@ def optimize_batch(
     n_grid: int = 24,
     n_golden: int = 12,
     max_sweeps: int = 200,
+    score_chunk: int | None = None,
+    max_pool: int | None = None,
+    device=None,  # None (JAX default), "auto", "gpu", "cpu" or a jax.Device
 ) -> list[OptimizeResult]:
     """Coordinate descent for S problems at once (same suite size), vmapped
     over target sets.  Pools are padded to a common size with masked entries and
     coordinates to a common count with zero-weight entries."""
     t_start = time.perf_counter()
+    if not problems:
+        return []
     nsel = problems[0].n_select
     if any(p.n_select != nsel for p in problems):
         raise ValueError("All problems in a batch must select the same number of records.")
-    pools = [build_pool(p) for p in problems]
+    pools = [build_pool(p, max_pool=max_pool) for p in problems]
+    for prob, pool in zip(problems, pools):
+        _warn_if_infeasible(prob, pool)
+        if len(pool.records) < nsel:
+            raise ValueError(f"Only {len(pool.records)} candidate records for a suite of {nsel}.")
     m_max = max(len(p.records) for p in pools)
     e_max = max(p.n_events for p in pools)
     d_max = max(p.x.shape[1] + (len(p.targets.correlation_pairs()[0]) if p.weight_corr > 0 else 0) for p in problems)
@@ -866,9 +997,18 @@ def optimize_batch(
         sels.append(np.asarray(s0, np.int32))
         cs.append(np.asarray(c0, np.float32))
     k = jax.tree.map(lambda *a: jnp.stack(a), *consts)
+    if device is not None:
+        if isinstance(device, str):
+            from .devices import select_device
+
+            device = select_device(device).device
+        k = jax.device_put(k, device)
+    fixed_scales = all(_has_fixed_scales(p) for p in problems)
+    chunk = _score_chunk(score_chunk, m_max, d_max, 1 if fixed_scales else n_grid, len(problems))
     sel, c, it, vals = _cd_batch_kernel(
         k, jnp.asarray(np.stack(sels)), jnp.asarray(np.stack(cs)),
         n_events=e_max, max_sweeps=max_sweeps, n_grid=n_grid, n_golden=n_golden,
+        fixed_scales=fixed_scales, chunk=chunk,
     )
     sel = np.asarray(jax.block_until_ready(sel))
     c = np.asarray(c, np.float64)

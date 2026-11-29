@@ -392,7 +392,10 @@ def problem_from_database(
         else:
             raise KeyError(f"Target component {comp.name!r} is not in the database.")
         vals = arr if idx is None else arr[:, idx]
-        blocks.append(np.log(np.clip(vals, 1e-10, 1e6)))
+        # A record with a missing or non-positive value of a target IM cannot be used.
+        present = np.isfinite(vals) & (vals > 0)
+        usable &= present.all(axis=1)
+        blocks.append(np.log(np.where(present, vals, 1.0)))
         if use_lowest_usable_frequency and idx is not None and lufreq is not None:
             fmin = np.asarray(lufreq, dtype=np.float64).reshape(-1)
             tmax_usable = np.where(fmin > 0, 1.0 / np.maximum(fmin, 1e-12), np.inf)

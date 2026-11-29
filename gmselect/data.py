@@ -32,7 +32,13 @@ def _read_numeric(path: Path, dtype=np.float64) -> np.ndarray:
 
 
 def _read_lines(path: Path) -> np.ndarray:
-    return np.asarray([line.strip() for line in path.read_text(errors="replace").splitlines()], dtype=object)
+    return np.asarray([line.strip() for line in path.read_text(errors="replace").splitlines()], dtype=str)
+
+
+def _file_stamp(path: Path) -> tuple:
+    """Name, size and modification time: a changed file invalidates the binary copy."""
+    st = path.stat()
+    return (path.name, st.st_size, st.st_mtime_ns)
 
 
 @dataclass(frozen=True)
@@ -107,9 +113,11 @@ class GroundMotionDatabase:
         spectra = dict(spectra or NGA_WEST2_SPECTRA)
         metadata = dict(NGA_WEST2_METADATA if metadata is None else metadata)
         cache_path = folder / ".gmselect_cache.npz"
-        key = repr(sorted(spectra.items())) + repr(sorted(metadata.items()))
+        sources = ["Periods.txt", "EQID.txt", "RSN.txt", "soil-Vs30.txt", *spectra.values(), *metadata.values()]
+        stamps = sorted(_file_stamp(folder / f) for f in set(sources) if (folder / f).exists())
+        key = repr(sorted(spectra.items())) + repr(sorted(metadata.items())) + repr(stamps)
         if cache and cache_path.exists():
-            data = np.load(cache_path, allow_pickle=True)
+            data = np.load(cache_path)
             if str(data["key"]) == key:
                 return cls(
                     periods=data["periods"],

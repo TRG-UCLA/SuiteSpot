@@ -51,8 +51,8 @@ def plot_moment_errors(problem: SelectionProblem, records, log_scales, ax=None):
     d = np.arange(y.shape[1])
     ax.plot(d, y.mean(0) - t.mean, "o-", ms=3, label="mean error")
     ax.plot(d, y.std(0, ddof=1) - t.std, "s--", ms=3, label="standard deviation error")
-    for name, sl in t.slices.items():
-        ax.axvspan(sl.start - 0.5, sl.stop - 0.5, color="0.95" if sl.start % 2 == 0 else "white", zorder=0)
+    for i, (name, sl) in enumerate(t.slices.items()):
+        ax.axvspan(sl.start - 0.5, sl.stop - 0.5, color="0.95" if i % 2 == 0 else "white", zorder=0)
         ax.text((sl.start + sl.stop - 1) / 2, ax.get_ylim()[1], name, ha="center", va="top")
     ax.axhline(0, color="k", lw=0.6)
     ax.set_xlabel("Coordinate")
