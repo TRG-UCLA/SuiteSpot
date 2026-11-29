@@ -79,7 +79,7 @@ Databases from tables, and targets in files:
 ```python
 import pandas as pd
 
-table = pd.read_csv("flatfile.csv")
+table = pd.read_csv("flatfile.csv")                   # one row per record; use your table's column names below
 db = gmselect.GroundMotionDatabase.from_dataframe(
     table, {"H": r"T([0-9.]+)S"},                     # spectral columns by pattern, or {period: column}
     event="EQID", record_id="Record Sequence Number", vs30="Vs30 (m/s)",
