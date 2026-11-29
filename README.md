@@ -74,6 +74,38 @@ take about 1.5 times (conditional spectra) to 6 times (horizontal plus vertical)
 `weight_corr=1` on conditional spectra kept the mismatch 48 % below CS_Selection's and its correlation
 error below that of random samples from the target.
 
+Databases from tables, and targets in files:
+
+```python
+import pandas as pd
+
+table = pd.read_csv("flatfile.csv")
+db = gmselect.GroundMotionDatabase.from_dataframe(
+    table, {"H": r"T([0-9.]+)S"},                     # spectral columns by pattern, or {period: column}
+    event="EQID", record_id="Record Sequence Number", vs30="Vs30 (m/s)",
+    scalars={"Ds595": "5-95% Duration (sec)"},        # scalar IMs become target components by name
+)
+targets.to_json("targets.json")
+targets = gmselect.TargetSet.from_json("targets.json")
+```
+
+A record with a missing or non-positive value of any target IM is left out. Inputs and results are NumPy
+arrays, so they pass to and from pandas or PyTorch without conversion code.
+
+Large pools and memory. By default every record that can meet the constraints is a candidate; `max_pool`
+caps the pool, with a warning. Candidates are scored in blocks when one scoring array would exceed about
+1 GiB, so a search over a whole database with the correlation term stays within GPU memory; `score_chunk`
+sets the block size. JAX reserves most of the GPU memory when it starts: set
+`XLA_PYTHON_CLIENT_PREALLOCATE=false` before importing `gmselect` to share a GPU with PyTorch or other
+programs.
+
+Platforms. On a CPU the package runs on Linux, macOS and Windows. On an NVIDIA GPU it needs the CUDA build
+of JAX, which is available for Linux (on Windows, through WSL2).
+
+Plots (need matplotlib): `gmselect.plotting.plot_suite` draws the scaled records of one component with
+the median and spread of the suite and of the target, and `gmselect.plotting.plot_moment_errors` the error
+of the suite's mean and standard deviation at every coordinate.
+
 Example scripts: `Example/select_hv.py` (horizontal + vertical targets) and `Example/select_cs.py` (conditional spectra, batched). The NGA-West2 text files are downloaded by `python Example/download_database.py`.
 
 ## Tests
