@@ -113,6 +113,52 @@ class TargetSet:
         s = self.std
         return self.correlation * np.outer(s, s)
 
+    def to_dict(self) -> dict:
+        """Plain numbers and lists, for JSON or YAML."""
+        return {
+            "format": "gmselect.TargetSet",
+            "version": 1,
+            "components": [
+                {
+                    "name": c.name,
+                    "periods": c.periods.tolist(),
+                    "mean_log": c.mean_log.tolist(),
+                    "std_log": c.std_log.tolist(),
+                    "weight": float(c.weight),
+                    "alpha": float(c.alpha),
+                }
+                for c in self.components
+            ],
+            "correlation": self.correlation.tolist(),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "TargetSet":
+        if data.get("format") != "gmselect.TargetSet":
+            raise ValueError("Not a gmselect target set.")
+        comps = [
+            Component(c["name"], c["periods"], c["mean_log"], c["std_log"], c.get("weight", 1.0), c.get("alpha", 1.0))
+            for c in data["components"]
+        ]
+        return cls(tuple(comps), np.asarray(data["correlation"], dtype=np.float64))
+
+    def to_json(self, path):
+        """Write the target set to a JSON file; :meth:`from_json` reads it back unchanged."""
+        import json
+        from pathlib import Path
+
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(self.to_dict(), indent=1))
+        return path
+
+    @classmethod
+    def from_json(cls, path) -> "TargetSet":
+        import json
+        from pathlib import Path
+
+        return cls.from_dict(json.loads(Path(path).read_text()))
+
     @classmethod
     def independent(cls, components: Sequence[Component], cross: dict | None = None) -> "TargetSet":
         """Block correlation: identity-free blocks from ``cross`` keyed by (i, j) names.
