@@ -9,13 +9,14 @@ et al. 2022) is block-coordinate descent: each step frees one slot of the suite
 and refills it with the best (record, scale) given the other ``n - 1``
 records, for a fixed number of passes on a grid of scale factors.  This
 module applies that step to any stack of K components, profiles the scale
-factor out continuously, and builds three searches on top of it:
+factor out continuously, and offers three searches built on it:
 
+``greedy``      the fixed-pass rule itself (``n_passes`` sweeps).
 ``coordinate``  sweeps to convergence (no fixed pass count).
-``steepest``    best single swap over all slots, until no swap improves.
 ``anneal``      many independent chains of annealed Gibbs sampling over slots
                 (heat-bath moves at a falling temperature), each finished by
-                coordinate descent; the best chain wins.
+                coordinate descent; the best chain is polished by the best
+                single swap over all slots until none improves.
 
 Everything after the pool is built runs inside one ``jax.jit`` call.
 """
@@ -708,11 +709,11 @@ def optimize(
     higher cost.  ``"coordinate"`` is the fastest option, and ``"greedy"``
     reproduces the classical fixed-pass rule.
 
-    ``method``: ``"greedy"`` (``n_passes`` fixed sweeps of slot replacements,
-    the classical rule of Jayaram et al. 2011 and Shokrabadi et al. 2022, for any
-    number of components), ``"coordinate"``,
-    ``"steepest"``, ``"multistart"`` (coordinate descent from ``n_chains``
-    starts in parallel) or ``"anneal"``.
+    ``method``: ``"anneal"``, ``"coordinate"`` or ``"greedy"`` (``n_passes``
+    fixed sweeps of slot replacements, the classical rule of Jayaram et al. 2011
+    and Shokrabadi et al. 2022, for any number of components).
+    ``anneal_sweeps``: annealing sweeps per chain; 0 gives multi-start
+    coordinate descent (``n_chains`` starts in parallel, no annealing).
     ``init``: ``"sample-sequential"`` (classical), ``"sample-optimal"`` (moment-exact
     samples + optimal assignment) or ``"random"``.
     ``scale_grid``: discrete scale factors; ``None`` means continuous.
@@ -783,15 +784,10 @@ def optimize(
             max_sweeps=n_passes if fixed else max_sweeps,
             n_grid=n_grid, n_golden=n_golden, fixed_sweeps=fixed, joint_scales=joint_scales,
         )
-    elif method == "steepest":
-        sel, c, it, f = _steepest_kernel(
-            k, sel0, c0, n_events=pool.n_events, max_iter=50 * nsel, n_grid=n_grid, n_golden=n_golden,
-            joint_scales=joint_scales,
-        )
-    elif method in ("anneal", "multistart"):
+    elif method == "anneal":
         chain_batch = min(chain_batch, n_chains)
         n_chains = max(chain_batch, (n_chains // chain_batch) * chain_batch)
-        steps = 0 if method == "multistart" else anneal_sweeps * nsel
+        steps = anneal_sweeps * nsel
         sel, c, fs = _anneal_kernel(
             k, jax.random.PRNGKey(rng_seed), sel0, c0, jnp.float32(t0), jnp.float32(t1),
             nsel=nsel, n_events=pool.n_events, n_chains=n_chains,
@@ -808,7 +804,7 @@ def optimize(
             )
             info["polish_iterations"] = int(it2)
     else:
-        raise ValueError(f"Unknown method {method!r}.")
+        raise ValueError(f"Unknown method {method!r}; use 'anneal', 'coordinate' or 'greedy'.")
     sel = np.asarray(jax.block_until_ready(sel))
     c = np.asarray(c, dtype=np.float64)
     seconds = time.perf_counter() - t_start

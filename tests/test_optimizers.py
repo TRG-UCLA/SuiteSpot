@@ -91,7 +91,7 @@ def test_incremental_moments_match_full_evaluation():
     assert g == pytest.approx(f64, rel=1e-4)
 
 
-@pytest.mark.parametrize("method", ["greedy", "coordinate", "steepest", "anneal"])
+@pytest.mark.parametrize("method", ["greedy", "coordinate", "anneal"])
 def test_methods_return_feasible_suites(method):
     p = synthetic_problem()
     kw = dict(n_chains=8, chain_batch=4, anneal_sweeps=3) if method == "anneal" else {}
@@ -100,6 +100,21 @@ def test_methods_return_feasible_suites(method):
     rep = check_constraints(p, res.records, res.log_scales)
     assert rep.feasible, rep
     assert len(res.records) == p.n_select
+
+
+@pytest.mark.parametrize("method", ["multistart", "steepest", "nonsense"])
+def test_unknown_method_names_are_rejected(method):
+    with pytest.raises(ValueError, match="Unknown method"):
+        optimize(synthetic_problem(), method)
+
+
+def test_zero_annealing_sweeps_is_multistart_descent():
+    p = synthetic_problem()
+    res = optimize(p, "anneal", seed=4, n_chains=8, chain_batch=4, anneal_sweeps=0)
+    assert check_constraints(p, res.records, res.log_scales).feasible
+    single = optimize(p, "coordinate", seed=4)
+    # chain 0 starts from the same assigned suite as the single run, so the best chain is no worse
+    assert objective(p, res.records, res.log_scales) <= objective(p, single.records, single.log_scales) + 1e-6
 
 
 def test_search_improves_on_its_starting_suite():
