@@ -54,17 +54,17 @@ results = gmselect.optimize_batch([p, p_other, p_third])    # same n_select, one
 ```
 
 Methods of `gmselect.optimize`. The default, `anneal` with 64 chains and 20 sweeps, is the recommended
-method: in the benchmarks of the paper it gave the lowest objective at equal run time. Raise `n_chains` or
-`anneal_sweeps` for a lower objective at a higher cost; use `coordinate` when run time matters most, and
-`greedy` to reproduce the classical rule.
+method on a GPU: in the benchmarks of the paper it gave the lowest objective. Raise `n_chains` or
+`anneal_sweeps` for a lower objective at a higher cost (`anneal_sweeps=0` is multi-start coordinate descent).
+Use `coordinate` when run time matters most, on a CPU, and for batches (`optimize_batch`). `greedy` is the
+classical rule: it gives a higher objective than `coordinate`, and is faster only when the candidate pool is
+very large (no band), most of all on a CPU.
 
 | `method` | What it does |
 |---|---|
 | `anneal` (default) | `n_chains` parallel annealed Gibbs chains, each finished by coordinate descent; best chain polished |
 | `coordinate` | Slot replacements until none improves the objective; continuous scale factors |
 | `greedy` | Classical fixed-pass greedy (Jayaram et al. 2011; Baker and Lee 2018; Shokrabadi et al. 2022) for any number of components |
-| `multistart` | `coordinate` from `n_chains` starting suites in parallel; best kept |
-| `steepest` | Best single replacement over all slots, until none improves |
 
 Correlations between periods (and components) are matched as well when the problem has a correlation
 weight, for example `problem_from_database(..., weight_corr=1.0)`. The term is about `weight_corr` times
