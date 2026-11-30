@@ -262,25 +262,26 @@ def _suite_value(k: Consts, sel, c):
 
 def _record_scores(k: Consts, s1, s2, n, n_grid: int, n_golden: int, scale_grid=None, fixed_scales=False, chunk=0):
     """Best objective and log-shift for every pool record added to a base suite.
-    With ``chunk`` > 0 the records are scored in blocks of that size, one after
-    the other, so the working arrays hold ``chunk`` records at a time."""
+    With ``chunk`` > 0 the records are scored in blocks of at most that size, one
+    after the other, so the working arrays hold at most ``chunk`` records at a time."""
     m = k.x.shape[0]
     if not chunk or m <= chunk:
         return _score_block(k, s1, s2, n, n_grid, n_golden, scale_grid, fixed_scales)
     n_blocks = -(-m // chunk)
-    pad = n_blocks * chunk - m
+    chunk = -(-m // n_blocks)  # blocks of equal size, at most the size asked for: almost no record is scored twice
+    # Each block is cut out of the pool arrays when its turn comes (no padded copy of the pool).  The last
+    # block starts at m - chunk, so it overlaps the one before it; only its new records are kept.
+    starts = jnp.minimum(jnp.arange(n_blocks) * chunk, m - chunk)
+    cut = lambda a, i: jax.lax.dynamic_slice_in_dim(a, i, chunk)
 
-    def blocks(a):  # (M, ...) -> (n_blocks, chunk, ...); the last block is filled with copies of record 0
-        a = jnp.concatenate([a, jnp.broadcast_to(a[:1], (pad,) + a.shape[1:])]) if pad else a
-        return a.reshape((n_blocks, chunk) + a.shape[1:])
-
-    def one(args):
-        x, c_lo, c_hi, hard = args
-        kb = replace(k, x=x, c_lo=c_lo, c_hi=c_hi, hard=hard)
+    def one(i):
+        kb = replace(k, x=cut(k.x, i), c_lo=cut(k.c_lo, i), c_hi=cut(k.c_hi, i), hard=cut(k.hard, i))
         return _score_block(kb, s1, s2, n, n_grid, n_golden, scale_grid, fixed_scales)
 
-    g, c = jax.lax.map(one, (blocks(k.x), blocks(k.c_lo), blocks(k.c_hi), blocks(k.hard)))
-    return g.reshape(-1)[:m], c.reshape(-1)[:m]
+    g, c = jax.lax.map(one, starts)
+    overlap = n_blocks * chunk - m
+    join = lambda a: jnp.concatenate([a[:-1].reshape(-1), a[-1, overlap:]])
+    return join(g), join(c)
 
 
 def _score_block(k: Consts, s1, s2, n, n_grid: int, n_golden: int, scale_grid=None, fixed_scales=False):

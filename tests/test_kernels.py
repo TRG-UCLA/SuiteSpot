@@ -87,7 +87,7 @@ def test_scoring_in_blocks_equals_scoring_at_once(case):
     grid = jnp.log(jnp.linspace(0.2, 5.0, 25)) if case == "grid" else None
     kw = dict(scale_grid=grid, fixed_scales=case == "fixed")
     g, c = _record_scores(k, b1, b2, n, 24, 12, **kw)
-    for chunk in (64, 100, k.x.shape[0] - 1):   # 100 and M - 1 leave a partly filled last block
+    for chunk in (64, 100, k.x.shape[0] - 1):   # sizes that do not divide M: the last block overlaps the one before
         gb, cb = _record_scores(k, b1, b2, n, 24, 12, chunk=chunk, **kw)
         assert gb.shape == g.shape
         assert np.allclose(np.asarray(gb), np.asarray(g), rtol=1e-6, atol=1e-7)
