@@ -56,9 +56,9 @@ results = gmselect.optimize_batch([p, p_other, p_third])    # same n_select, one
 Methods of `gmselect.optimize`. The default, `anneal` with 64 chains and 20 sweeps, is the recommended
 method on a GPU: in the benchmarks of the paper it gave the lowest objective. Raise `n_chains` or
 `anneal_sweeps` for a lower objective at a higher cost (`anneal_sweeps=0` is multi-start coordinate descent).
-Use `coordinate` when run time matters most, on a CPU, and for batches (`optimize_batch`). `greedy` is the
-classical rule: it gives a higher objective than `coordinate`, and is faster only when the candidate pool is
-very large (no band), most of all on a CPU.
+Use `coordinate` on a CPU, where `anneal` takes seconds to minutes, and for batches (`optimize_batch`).
+`greedy` is the classical two-pass rule: in the benchmarks of the paper it was 1.5 to 5 times faster than
+`coordinate` and gave a higher objective.
 
 | `method` | What it does |
 |---|---|
@@ -70,7 +70,7 @@ Correlations between periods (and components) are matched as well when the probl
 weight, for example `problem_from_database(..., weight_corr=1.0)`. The term is about `weight_corr` times
 the mean squared error of the suite's correlations; the reported `objective` stays the mean and
 standard-deviation mismatch, and `evaluate` adds `corr_term` and `correlation_rmse`. Searches with the term
-take about 1.5 times (conditional spectra) to 6 times (horizontal plus vertical) as long. In the paper,
+take about 2 times (conditional spectra) to 6.5 times (horizontal plus vertical) as long. In the paper,
 `weight_corr=1` on conditional spectra kept the mismatch 48 % below CS_Selection's and its correlation
 error below that of random samples from the target.
 
