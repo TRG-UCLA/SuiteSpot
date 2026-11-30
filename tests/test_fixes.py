@@ -208,8 +208,9 @@ def test_conditional_spectrum_takes_a_region():
 # ---- final polish of 'anneal'
 
 def test_polish_stops_when_no_move_lowers_the_objective():
-    """The final polish stops at a local optimum after a few moves: it accepts a move on its predicted
-    change; the limit of 10 n iterations is a safeguard that a converged polish stays far below."""
+    """The final polish accepts a move on the objective of the new suite, so it stops at a local optimum
+    after a few moves.  It used to accept on a predicted change, whose rounding noise could pass for an
+    improvement until the limit of 10 n iterations (seen on the CPU for the H+V problem at 150 records)."""
     p = synthetic_problem(n_select=60, n_rec=600, n_ev=60, band=None)
     for seed in range(3):
         res = optimize(p, "anneal", seed=seed, n_chains=8, anneal_sweeps=2)

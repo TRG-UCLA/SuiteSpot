@@ -481,12 +481,17 @@ def _steepest(k, sel, c, n_events, max_iter, n_grid, n_golden, tol=1e-7, joint_s
 
         delta, rs, cs = jax.lax.map(per_slot, jnp.arange(nsel))
         j = jnp.argmin(delta)
-        ok = delta[j] < -tol * jnp.maximum(1.0, jnp.abs(f))
         b1, b2, used_o, counts_o = _free_slot(k, sel, y, s1, s2, used, counts, j)
-        new = _apply(k, sel, c, y, used_o, counts_o, b1, b2, j, rs[j], cs[j])
+        sel_n, c_n, y_n, _, _, used_n, counts_n = _apply(k, sel, c, y, used_o, counts_o, b1, b2, j, rs[j], cs[j])
+        # Accept on the objective of the new suite itself.  The predicted change is a difference of
+        # single-precision sums: its rounding noise can pass for an improvement on every iteration, and
+        # the loop then runs to max_iter without lowering the objective (seen on the CPU at 150 records).
+        f_n = _suite_value(k, sel_n, c_n)
+        ok = (delta[j] < 0) & (f_n < f - tol * jnp.maximum(1.0, jnp.abs(f)))
+        new = (sel_n, c_n, y_n, jnp.sum(y_n, 0), jnp.sum(y_n * y_n, 0), used_n, counts_n)  # sums from scratch: no drift
         pick = lambda a, b: jax.tree.map(lambda u, v: jnp.where(ok, u, v), a, b)
         sel, c, y, s1, s2, used, counts = pick(new, (sel, c, y, s1, s2, used, counts))
-        return sel, c, y, s1, s2, used, counts, f + jnp.where(ok, delta[j], 0.0), ok, it + 1
+        return sel, c, y, s1, s2, used, counts, jnp.where(ok, f_n, f), ok, it + 1
 
     state = (sel, c, y, s1, s2, used, counts, f0, jnp.bool_(True), jnp.int32(0))
     state = jax.lax.while_loop(lambda s: s[-2] & (s[-1] < max_iter), one, state)
@@ -526,13 +531,18 @@ def _anneal_chain(
     nsel = sel.shape[0]
     y, s1, s2, used, counts = _state_from(k, sel, c, n_events)
     f = _suite_value(k, sel, c)
-    temps = t0 * (t1 / t0) ** (jnp.arange(n_steps) / jnp.maximum(n_steps - 1, 1))
+    # The steps come in sweeps over the slots (n_steps is a whole number of sweeps).
+    n_sweeps = n_steps // nsel
+    temps = (t0 * (t1 / t0) ** (jnp.arange(n_steps) / jnp.maximum(n_steps - 1, 1))).reshape(n_sweeps, nsel)
     keys = jax.random.split(key, n_steps)
+    keys = keys.reshape((n_sweeps, nsel) + keys.shape[1:])
+
+    def keep_best(better, sel, c, f, best_sel, best_c, best_f):
+        return jnp.where(better, sel, best_sel), jnp.where(better, c, best_c), jnp.where(better, f, best_f)
 
     def step(carry, inp):
         sel, c, y, s1, s2, used, counts, f, best_sel, best_c, best_f = carry
-        temp, kk, it = inp
-        j = it % nsel
+        temp, kk, j = inp
         g, cb, g_cur, b1, b2, used_o, counts_o = _slot_candidates(
             k, sel, y, s1, s2, used, counts, j, n, a_grid, a_golden, None, fixed_scales, chunk
         )
@@ -541,19 +551,22 @@ def _anneal_chain(
         r = jax.random.categorical(kk, logits)
         out = _apply(k, sel, c, y, used_o, counts_o, b1, b2, j, r, cb[r])
         sel, c, y, s1, s2, used, counts = out
-        # Running value, replaced by the exact one at the end of each sweep so
-        # that single-precision updates do not accumulate.
-        f = jnp.where(j == nsel - 1, _suite_value(k, sel, c), f - g_cur + g[r])
-        better = f < best_f
-        best_sel = jnp.where(better, sel, best_sel)
-        best_c = jnp.where(better, c, best_c)
-        best_f = jnp.where(better, f, best_f)
-        s1 = jnp.where(j == nsel - 1, jnp.sum(y, 0), s1)
-        s2 = jnp.where(j == nsel - 1, jnp.sum(y * y, 0), s2)
-        return (sel, c, y, s1, s2, used, counts, f, best_sel, best_c, best_f), None
+        f = f - g_cur + g[r]  # running value
+        # The suite after the last slot of a sweep is compared with the best one in `sweep`, on its exact value.
+        best = keep_best((f < best_f) & (j < nsel - 1), sel, c, f, best_sel, best_c, best_f)
+        return (sel, c, y, s1, s2, used, counts, f, *best), None
+
+    def sweep(carry, inp):
+        carry, _ = jax.lax.scan(step, carry, (*inp, jnp.arange(nsel)))
+        sel, c, y, s1, s2, used, counts, f, best_sel, best_c, best_f = carry
+        # Once per sweep the running value and the running sums are replaced by exact ones, so that
+        # single-precision updates do not accumulate.
+        f = _suite_value(k, sel, c)
+        best = keep_best(f < best_f, sel, c, f, best_sel, best_c, best_f)
+        return (sel, c, y, jnp.sum(y, 0), jnp.sum(y * y, 0), used, counts, f, *best), None
 
     carry = (sel, c, y, s1, s2, used, counts, f, sel, c, f)
-    carry, _ = jax.lax.scan(step, carry, (temps, keys, jnp.arange(n_steps)))
+    carry, _ = jax.lax.scan(sweep, carry, (temps, keys))
     best_sel, best_c = carry[8], carry[9]
     sel, c, sweeps = _coordinate_descent(
         k, best_sel, best_c, n_events, max_sweeps, n_grid, n_golden, None, joint_scales=joint_scales,
