@@ -106,6 +106,18 @@ def test_search_in_blocks_returns_the_same_suite(method):
     assert np.allclose(whole.log_scales, blocks.log_scales, atol=1e-5)
 
 
+@pytest.mark.parametrize("fixed", [True, False])
+def test_batched_search_in_blocks_returns_the_same_suites(fixed):
+    # The pool arrays carry a batch axis here, so each block is cut out of a batched array.
+    make = conditional_problem if fixed else synthetic_problem
+    probs = [make(seed=0), make(seed=1)]
+    whole = optimize_batch(probs, seed=0, score_chunk=0)
+    blocks = optimize_batch(probs, seed=0, score_chunk=97)
+    for a, b in zip(whole, blocks):
+        assert np.array_equal(a.records, b.records)
+        assert np.allclose(a.log_scales, b.log_scales, atol=1e-5)
+
+
 def test_block_size_is_chosen_from_the_scoring_array():
     # The H+V example with the correlation term (561 records, 903 coordinates) fits at once.
     assert _score_chunk(None, 561, 903, 24, 16) == 0
