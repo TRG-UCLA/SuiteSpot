@@ -203,3 +203,31 @@ def test_conditional_spectrum_takes_a_region():
     other = gmselect.targets.bssa14_conditional_spectrum(periods, 1.0, 1.5, region="japan", **kw)
     assert np.allclose(default.mean, same.mean)
     assert not np.allclose(default.mean, other.mean)
+
+
+# ---- final polish of 'anneal'
+
+def test_polish_stops_when_no_move_lowers_the_objective():
+    """The final polish stops at a local optimum after a few moves: it accepts a move on its predicted
+    change; the limit of 10 n iterations is a safeguard that a converged polish stays far below."""
+    p = synthetic_problem(n_select=60, n_rec=600, n_ev=60, band=None)
+    for seed in range(3):
+        res = optimize(p, "anneal", seed=seed, n_chains=8, anneal_sweeps=2)
+        assert res.info["polish_iterations"] < 10 * p.n_select
+
+
+def test_polish_does_not_raise_the_objective():
+    p = synthetic_problem(n_select=40, n_rec=500, n_ev=50, band=None)
+    kw = dict(seed=0, n_chains=8, anneal_sweeps=2)
+    polished = optimize(p, "anneal", **kw)
+    plain = optimize(p, "anneal", polish=False, **kw)
+    value = lambda r: gmselect.objective(p, r.records, r.log_scales)
+    assert value(polished) <= value(plain) * (1 + 1e-6)
+
+
+def test_anneal_reports_the_sweeps_of_every_chain():
+    p = synthetic_problem(n_select=10, band=None)
+    res = optimize(p, "anneal", seed=0, n_chains=8, anneal_sweeps=2, max_sweeps=50)
+    sweeps = res.info["chain_sweeps"]
+    assert sweeps.shape == res.info["chain_objectives"].shape == (8,)
+    assert sweeps.min() >= 1 and sweeps.max() <= 50

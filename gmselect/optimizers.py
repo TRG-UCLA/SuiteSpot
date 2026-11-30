@@ -555,11 +555,11 @@ def _anneal_chain(
     carry = (sel, c, y, s1, s2, used, counts, f, sel, c, f)
     carry, _ = jax.lax.scan(step, carry, (temps, keys, jnp.arange(n_steps)))
     best_sel, best_c = carry[8], carry[9]
-    sel, c, _ = _coordinate_descent(
+    sel, c, sweeps = _coordinate_descent(
         k, best_sel, best_c, n_events, max_sweeps, n_grid, n_golden, None, joint_scales=joint_scales,
         fixed_scales=fixed_scales, chunk=chunk,
     )
-    return sel, c, _suite_value(k, sel, c)
+    return sel, c, _suite_value(k, sel, c), sweeps
 
 
 @partial(
@@ -611,12 +611,12 @@ def _anneal_kernel(
     batched = jax.vmap(run)
     nb = n_chains // chain_batch
     resh = lambda a: a.reshape((nb, chain_batch) + a.shape[1:])
-    out_sel, out_c, out_f = jax.lax.map(batched, (resh(keys[1]), resh(sels), resh(cs)))
+    out_sel, out_c, out_f, out_sweeps = jax.lax.map(batched, (resh(keys[1]), resh(sels), resh(cs)))
     out_sel = out_sel.reshape(n_chains, nsel)
     out_c = out_c.reshape(n_chains, nsel)
     out_f = out_f.reshape(n_chains)
     b = jnp.argmin(out_f)
-    return out_sel[b], out_c[b], out_f
+    return out_sel[b], out_c[b], out_f, out_sweeps.reshape(n_chains)
 
 
 # --------------------------------------------------------------------------
@@ -868,7 +868,7 @@ def optimize(
         chain_batch = min(chain_batch, n_chains)
         n_chains = max(chain_batch, (n_chains // chain_batch) * chain_batch)
         steps = anneal_sweeps * nsel
-        sel, c, fs = _anneal_kernel(
+        sel, c, fs, chain_sweeps = _anneal_kernel(
             k, jax.random.PRNGKey(rng_seed), sel0, c0, jnp.float32(t0), jnp.float32(t1),
             nsel=nsel, n_events=pool.n_events, n_chains=n_chains,
             n_steps=steps, n_grid=n_grid, n_golden=n_golden,
@@ -878,6 +878,9 @@ def optimize(
         )
         it = jnp.int32(steps)
         info["chain_objectives"] = np.asarray(fs)
+        # Sweeps of the descent that ends each chain.  The chains of one batch run together, so a batch
+        # takes as many sweeps as its slowest chain.
+        info["chain_sweeps"] = np.asarray(chain_sweeps)
         if polish:
             sel, c, it2, f = _steepest_kernel(
                 k, sel, c, n_events=pool.n_events, max_iter=10 * nsel, n_grid=n_grid, n_golden=n_golden,
