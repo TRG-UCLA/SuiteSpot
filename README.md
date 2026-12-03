@@ -16,6 +16,8 @@ What it does:
 python -m pip install -e .                 # CPU
 python -m pip install -e . "jax[cuda13]"   # NVIDIA GPU, CUDA 13 as tested (see the JAX installation guide)
 python -m pip install -e ".[cs,plot,test]" # conditional spectra (pygmm), plots, tests
+python -m pip install -e ".[examples]"     # gdown and matplotlib, for Example/ and download_database.py
+python -m pip install -e ".[notebooks]"    # Jupyter, pandas, pygmm, matplotlib, for the notebooks in Example/
 ```
 
 ## Quick start
@@ -45,20 +47,22 @@ Conditional spectra, and many targets in one call:
 ```python
 import numpy as np
 
-cs = gmselect.bssa14_conditional_spectrum(np.logspace(-1, 1, 30), t_star=1.0, epsilon=2.0,
+periods = db.periods[(db.periods >= 0.1) & (db.periods <= 10)]   # database periods, T* = 1 s among them
+cs = gmselect.bssa14_conditional_spectrum(periods, t_star=1.0, epsilon=2.0,
                                       mag=7.0, dist_jb=10.0, v_s30=400.0)        # needs pygmm
 k = int(np.argmin(abs(cs.components[0].periods - 1.0)))
 p = gmselect.problem_from_database(db, cs, n_select=30, band_sigma=None, max_per_event=3)
 p = gmselect.with_conditional_scaling(p, "H", k)
-results = gmselect.optimize_batch([p, p_other, p_third])    # same n_select, one device call
+results = gmselect.optimize_batch([p, p2, p3])    # p2, p3: problems built like p for other T* (same n_select)
 ```
 
 Methods of `gmselect.optimize`. The default, `anneal` with 64 chains and 20 sweeps, is the recommended
 method on a GPU: in the benchmarks of the paper it gave the lowest objective. Raise `n_chains` or
 `anneal_sweeps` for a lower objective at a higher cost (`anneal_sweeps=0` is multi-start coordinate descent).
-Use `coordinate` on a CPU, where `anneal` takes seconds to minutes, and for batches (`optimize_batch`).
-`greedy` is the classical two-pass rule: in the benchmarks of the paper it was 1.5 to 5 times faster than
-`coordinate` and gave a higher objective.
+Use `coordinate` on a CPU and for batches (`optimize_batch`): it converges to a local optimum in a fraction
+of the time of `anneal`. `greedy` is the classical fixed-pass rule: in the benchmarks of the paper it was the
+fastest (1.3 to 5 times faster than `coordinate`), at a higher objective. A list of scale factors
+(`scale_grid`) is supported by `greedy` and `coordinate`.
 
 | `method` | What it does |
 |---|---|
@@ -69,12 +73,54 @@ Use `coordinate` on a CPU, where `anneal` takes seconds to minutes, and for batc
 Correlations between periods (and components) are matched as well when the problem has a correlation
 weight, for example `problem_from_database(..., weight_corr=1.0)`. The term is about `weight_corr` times
 the mean squared error of the suite's correlations; the reported `objective` stays the mean and
-standard-deviation mismatch, and `evaluate` adds `corr_term` and `correlation_rmse`. Searches with the term
-take about 2 times (conditional spectra) to 6.5 times (horizontal plus vertical) as long. In the paper,
+standard-deviation mismatch, and `evaluate` adds `corr_term` and `correlation_rmse`. In the benchmarks of
+the paper, searches with the term took about 1.3 times (conditional spectra, 31 periods) to 5 times
+(horizontal plus vertical) as long; the cost grows with the number of period pairs. In the paper,
 `weight_corr=1` on conditional spectra kept the mismatch 48 % below CS_Selection's and its correlation
 error below that of random samples from the target.
 
+Databases from tables, and targets in files:
+
+```python
+import pandas as pd
+
+table = pd.read_csv("flatfile.csv")                   # one row per record; use your table's column names below
+db = gmselect.GroundMotionDatabase.from_dataframe(
+    table, {"H": r"T([0-9.]+)S"},                     # spectral columns by pattern, or {period: column}
+    event="EQID", record_id="Record Sequence Number", vs30="Vs30 (m/s)",
+    scalars={"Ds595": "5-95% Duration (sec)"},        # scalar IMs become target components by name
+)
+targets.to_json("targets.json")
+targets = gmselect.TargetSet.from_json("targets.json")
+```
+
+A record with a missing or non-positive value of any target IM is left out. Inputs and results are NumPy
+arrays, so they pass to and from pandas or PyTorch without conversion code.
+
+Large pools and memory. By default every record that can meet the constraints is a candidate; `max_pool`
+caps the pool, with a warning. Candidates are scored in blocks when one scoring array would exceed about
+1 GiB, so a search over a whole database with the correlation term stays within GPU memory; `score_chunk`
+sets the block size. JAX reserves most of the GPU memory when it starts: set
+`XLA_PYTHON_CLIENT_PREALLOCATE=false` before importing `gmselect` to share a GPU with PyTorch or other
+programs.
+
+Platforms. On a CPU the package runs on Linux, macOS and Windows. On an NVIDIA GPU it needs the CUDA build
+of JAX, which is available for Linux (on Windows, through WSL2).
+
+Plots (need matplotlib and `import gmselect.plotting`): `gmselect.plotting.plot_suite` draws the scaled records of one component with
+the median and spread of the suite and of the target, and `gmselect.plotting.plot_moment_errors` the error
+of the suite's mean and standard deviation at every coordinate.
+
 Example scripts: `Example/select_hv.py` (horizontal + vertical targets) and `Example/select_cs.py` (conditional spectra, batched). The NGA-West2 text files are downloaded by `python Example/download_database.py`.
+
+Example notebooks in `Example/` (run from that folder; outputs saved from one NVIDIA RTX A6000):
+
+| Notebook | What it shows |
+|---|---|
+| `01_conditional_spectrum.ipynb` | Quick start: a conditional spectrum, one suite with the default search, its check, plots and CSV |
+| `02_horizontal_vertical.ipynb` | Horizontal and vertical targets from files, band and event constraints, the three methods compared |
+| `03_batched_selection.ipynb` | Ten conditional spectra (five $T^*$, two $\varepsilon$) in one `optimize_batch` call against one call each |
+| `04_correlation_term.ipynb` | `weight_corr`: mismatch against correlation error over four weights and five seeds |
 
 ## Tests
 
@@ -85,12 +131,11 @@ pytest
 
 ## Benchmarks and comparisons
 
-The benchmarks of the paper, their result files and figure scripts, and the baselines they compare
-against live in the companion repository
-[mhmdaskari/jax-ground-motion-selection](https://github.com/mhmdaskari/jax-ground-motion-selection):
-the original PyOpenCL code and notebook of the GPU platform of Shokrabadi et al. (2022), an earlier JAX
-reimplementation of it, and the scripts that run Baker and Lee's CS_Selection. None of them is part of
-`gmselect`.
+The benchmarks of the paper (scripts, result files, and the scripts that compute the paper's numbers and
+figures from them) are on the
+[`benchmarks` branch](https://github.com/mhmdaskari/gmselect/tree/benchmarks) of this repository. The
+baseline codes they compare against, Baker and Lee's CS_Selection and the GPU platform of Shokrabadi et al.
+(2022), are not part of `gmselect`.
 
 Shokrabadi, M., Bozorgnia, Y., Burton, H. V., Baker, J. W., Askari, M. (2022). An Efficient Computational Platform for Selecting and Scaling Ground Motion Records while Considering Multiple Target Spectra. https://doi.org/10.34948/N3K01N
 

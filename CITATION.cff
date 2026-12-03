@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "gmselect: GPU-accelerated, constraint-aware ground-motion selection for multiple target spectra"
+type: software
+authors:
+  - family-names: Askari
+    given-names: Mohammad
+    affiliation: "Department of Civil and Environmental Engineering, University of California, Los Angeles"
+version: 1.0.0
+license: GPL-3.0-only
+repository-code: "https://github.com/mhmdaskari/gmselect"
+keywords:
+  - ground motion selection
+  - earthquake engineering
+  - response spectrum
+  - conditional spectrum
+  - GPU
+  - JAX

@@ -12,11 +12,30 @@ license = { file = "LICENSE" }
 authors = [
   { name = "Mohammad Askari" }
 ]
+keywords = [
+  "ground motion selection", "earthquake engineering", "response spectrum", "conditional spectrum",
+  "GPU", "JAX"
+]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering"
+]
 dependencies = [
-  "jax>=0.4.26",
+  "jax>=0.4.27",  # jax.tree_util.register_dataclass
   "numpy>=1.24",
   "scipy>=1.10"
 ]
+
+[project.urls]
+Repository = "https://github.com/mhmdaskari/gmselect"
+Issues = "https://github.com/mhmdaskari/gmselect/issues"
 
 [project.optional-dependencies]
 examples = [
@@ -31,6 +50,13 @@ cs = [
 ]
 plot = [
   "matplotlib>=3.7"
+]
+notebooks = [
+  "gdown>=5",
+  "jupyter",
+  "matplotlib>=3.7",
+  "pandas>=2",
+  "pygmm>=0.8"
 ]
 
 [tool.setuptools.packages.find]

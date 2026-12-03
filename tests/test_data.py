@@ -41,7 +41,8 @@ def test_problem_excludes_unknown_vs30_and_matches_periods(tmp_path):
     db = gmselect.GroundMotionDatabase.from_folder(_write_folder(tmp_path), cache=False)
     comp = gmselect.Component.from_median("H", [0.11, 0.9], [0.3, 0.1], [0.5, 0.6])
     ts = gmselect.TargetSet((comp,), np.eye(2))
-    p = gmselect.problem_from_database(db, ts, n_select=2, band_sigma=None)
+    with pytest.warns(UserWarning, match="not on the database grid"):   # 0.11 and 0.9 s go to the nearest periods
+        p = gmselect.problem_from_database(db, ts, n_select=2, band_sigma=None)
     assert not p.valid[1]
     assert np.allclose(p.x[:, 0], np.log(db.spectra["H"][:, 0]))
     assert np.allclose(p.x[:, 1], np.log(db.spectra["H"][:, 2]))

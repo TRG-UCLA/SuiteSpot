@@ -113,6 +113,52 @@ class TargetSet:
         s = self.std
         return self.correlation * np.outer(s, s)
 
+    def to_dict(self) -> dict:
+        """Plain numbers and lists, for JSON or YAML."""
+        return {
+            "format": "gmselect.TargetSet",
+            "version": 1,
+            "components": [
+                {
+                    "name": c.name,
+                    "periods": c.periods.tolist(),
+                    "mean_log": c.mean_log.tolist(),
+                    "std_log": c.std_log.tolist(),
+                    "weight": float(c.weight),
+                    "alpha": float(c.alpha),
+                }
+                for c in self.components
+            ],
+            "correlation": self.correlation.tolist(),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "TargetSet":
+        if data.get("format") != "gmselect.TargetSet":
+            raise ValueError("Not a gmselect target set.")
+        comps = [
+            Component(c["name"], c["periods"], c["mean_log"], c["std_log"], c.get("weight", 1.0), c.get("alpha", 1.0))
+            for c in data["components"]
+        ]
+        return cls(tuple(comps), np.asarray(data["correlation"], dtype=np.float64))
+
+    def to_json(self, path):
+        """Write the target set to a JSON file; :meth:`from_json` reads it back unchanged."""
+        import json
+        from pathlib import Path
+
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(self.to_dict(), indent=1))
+        return path
+
+    @classmethod
+    def from_json(cls, path) -> "TargetSet":
+        import json
+        from pathlib import Path
+
+        return cls.from_dict(json.loads(Path(path).read_text()))
+
     @classmethod
     def independent(cls, components: Sequence[Component], cross: dict | None = None) -> "TargetSet":
         """Block correlation: identity-free blocks from ``cross`` keyed by (i, j) names.
@@ -350,6 +396,37 @@ class SelectionProblem:
         return replace(self, n_select=int(n_select))
 
 
+PERIOD_TOLERANCE = 1e-3   # |ln(T_database / T_target)| above which a period match is reported
+
+
+def _period_columns(database, comp) -> np.ndarray:
+    """Database column of every target period of ``comp`` (nearest period).  Two target periods
+    may not share a column: the second would repeat the first and add a constant to the
+    objective.  A target period that is not on the database grid is reported."""
+    idx = database.matched_period_indices(comp.periods)
+    periods = np.asarray(comp.periods, dtype=np.float64).reshape(-1)
+    cols, counts = np.unique(idx, return_counts=True)
+    if np.any(counts > 1):
+        shared = [(float(database.periods[c]), periods[idx == c].tolist()) for c in cols[counts > 1]]
+        raise ValueError(
+            f"Target periods of {comp.name!r} share a database period (database period, target periods): "
+            f"{shared}. Use target periods on the database grid, or drop one of each pair."
+        )
+    off = np.abs(np.log(database.periods[idx] / periods))
+    if np.any(off > PERIOD_TOLERANCE):
+        import warnings
+
+        far = periods[off > PERIOD_TOLERANCE]
+        warnings.warn(
+            f"{len(far)} target period(s) of {comp.name!r} are not on the database grid and are matched to "
+            f"the nearest database period (largest difference {100 * float(np.expm1(off.max())):.1f}%): "
+            f"{np.round(far, 4).tolist()}.",
+            UserWarning,
+            stacklevel=3,
+        )
+    return idx
+
+
 def problem_from_database(
     database,
     targets: TargetSet,
@@ -383,16 +460,19 @@ def problem_from_database(
         if columns and comp.name in columns:
             arr = np.asarray(columns[comp.name], dtype=np.float64)
             arr = arr.reshape(-1, 1) if arr.ndim == 1 else arr
-            idx = None if arr.shape[1] == 1 else database.matched_period_indices(comp.periods)
+            idx = None if arr.shape[1] == 1 else _period_columns(database, comp)
         elif comp.name in database.spectra:
-            idx = database.matched_period_indices(comp.periods)
+            idx = _period_columns(database, comp)
             arr = database.spectra[comp.name]
         elif comp.name in database.scalars:
             idx, arr = None, database.scalars[comp.name].reshape(-1, 1)
         else:
             raise KeyError(f"Target component {comp.name!r} is not in the database.")
         vals = arr if idx is None else arr[:, idx]
-        blocks.append(np.log(np.clip(vals, 1e-10, 1e6)))
+        # A record with a missing or non-positive value of a target IM cannot be used.
+        present = np.isfinite(vals) & (vals > 0)
+        usable &= present.all(axis=1)
+        blocks.append(np.log(np.where(present, vals, 1.0)))
         if use_lowest_usable_frequency and idx is not None and lufreq is not None:
             fmin = np.asarray(lufreq, dtype=np.float64).reshape(-1)
             tmax_usable = np.where(fmin > 0, 1.0 / np.maximum(fmin, 1e-12), np.inf)

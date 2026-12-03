@@ -53,8 +53,10 @@ def bssa14_conditional_spectrum(
     dist_jb: float,
     v_s30: float,
     mechanism: str = "SS",
+    region: str = "california",
 ) -> TargetSet:
     """Conditional spectrum from BSSA14 and Baker & Jayaram (2008) correlations.
+    ``region`` is the regional adjustment of BSSA14, as named by ``pygmm``.
 
     Requires the optional ``pygmm`` package.
     """
@@ -65,7 +67,7 @@ def bssa14_conditional_spectrum(
     if not np.any(np.isclose(periods, t_star)):
         periods = np.sort(np.append(periods, t_star))
     k = int(np.argmin(np.abs(periods - t_star)))
-    scen = pygmm.Scenario(mag=mag, dist_jb=dist_jb, v_s30=v_s30, mechanism=mechanism, region="california")
+    scen = pygmm.Scenario(mag=mag, dist_jb=dist_jb, v_s30=v_s30, mechanism=mechanism, region=region)
     model = pygmm.BooreStewartSeyhanAtkinson2014(scen)
     ln_med = np.log(model.interp_spec_accels(periods))
     ln_sd = model.interp_ln_stds(periods)

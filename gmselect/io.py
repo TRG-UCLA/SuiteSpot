@@ -32,7 +32,8 @@ def write_selection_csv(path, database, result) -> Path:
     rows = selection_table(database, result)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
-        w.writeheader()
-        w.writerows(rows)
+        if rows:  # an empty selection gives an empty file
+            w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
+            w.writeheader()
+            w.writerows(rows)
     return path

@@ -32,7 +32,13 @@ def _read_numeric(path: Path, dtype=np.float64) -> np.ndarray:
 
 
 def _read_lines(path: Path) -> np.ndarray:
-    return np.asarray([line.strip() for line in path.read_text(errors="replace").splitlines()], dtype=object)
+    return np.asarray([line.strip() for line in path.read_text(errors="replace").splitlines()], dtype=str)
+
+
+def _file_stamp(path: Path) -> tuple:
+    """Name, size and modification time: a changed file invalidates the binary copy."""
+    st = path.stat()
+    return (path.name, st.st_size, st.st_mtime_ns)
 
 
 @dataclass(frozen=True)
@@ -91,6 +97,65 @@ class GroundMotionDatabase:
         )
 
     @classmethod
+    def from_dataframe(
+        cls,
+        table,
+        spectra: dict,
+        *,
+        event: str,
+        record_id: str | None = None,
+        vs30: str | None = None,
+        scalars: dict[str, str] | None = None,
+        metadata: dict[str, str] | None = None,
+        missing: tuple = (-999.0,),
+    ) -> "GroundMotionDatabase":
+        """Database from a table with one row per record: a pandas ``DataFrame``
+        or any mapping from column names to arrays (a flatfile read with
+        ``pandas.read_csv``, for example).
+
+        ``spectra`` maps each component name to its columns, either as a dict
+        ``{period: column}`` or as a regular expression whose one group is the
+        period, such as ``r"T([0-9.]+)S"``.  All components must have the same
+        periods.  ``scalars`` (scalar IMs) and ``metadata`` map names to
+        columns; ``event``, ``record_id`` and ``vs30`` name single columns.
+        Numbers equal to one of ``missing`` are read as missing values."""
+        import re
+
+        names = [str(c) for c in (table.columns if hasattr(table, "columns") else table.keys())]
+
+        def numbers(column):
+            a = np.asarray(table[column], dtype=np.float64)
+            return np.where(np.isin(a, np.asarray(missing, dtype=np.float64)), np.nan, a)
+
+        periods, arrays = None, {}
+        for name, columns in spectra.items():
+            if isinstance(columns, str):
+                found = [(float(m.group(1)), c) for c in names if (m := re.fullmatch(columns, c))]
+                if not found:
+                    raise KeyError(f"No column matches {columns!r} for component {name!r}.")
+            else:
+                found = [(float(t), c) for t, c in columns.items()]
+            found.sort()
+            t = np.asarray([p for p, _ in found])
+            if periods is None:
+                periods = t
+            elif t.shape != periods.shape or not np.allclose(t, periods):
+                raise ValueError(f"Component {name!r} does not have the periods of the other components.")
+            arrays[name] = np.stack([numbers(c) for _, c in found], axis=1)
+        if periods is None:
+            raise ValueError("At least one spectral component is needed.")
+        eqid = np.asarray(table[event])
+        return cls.from_arrays(
+            periods,
+            arrays,
+            eqid,
+            record_ids=None if record_id is None else np.asarray(table[record_id]).astype(str),
+            vs30=None if vs30 is None else numbers(vs30),
+            scalars={k: numbers(c) for k, c in (scalars or {}).items()},
+            metadata={k: np.asarray(table[c]) for k, c in (metadata or {}).items()},
+        )
+
+    @classmethod
     def from_folder(
         cls,
         folder: str | Path,
@@ -107,9 +172,11 @@ class GroundMotionDatabase:
         spectra = dict(spectra or NGA_WEST2_SPECTRA)
         metadata = dict(NGA_WEST2_METADATA if metadata is None else metadata)
         cache_path = folder / ".gmselect_cache.npz"
-        key = repr(sorted(spectra.items())) + repr(sorted(metadata.items()))
+        sources = ["Periods.txt", "EQID.txt", "RSN.txt", "soil-Vs30.txt", *spectra.values(), *metadata.values()]
+        stamps = sorted(_file_stamp(folder / f) for f in set(sources) if (folder / f).exists())
+        key = repr(sorted(spectra.items())) + repr(sorted(metadata.items())) + repr(stamps)
         if cache and cache_path.exists():
-            data = np.load(cache_path, allow_pickle=True)
+            data = np.load(cache_path)
             if str(data["key"]) == key:
                 return cls(
                     periods=data["periods"],
