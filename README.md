@@ -17,6 +17,7 @@ python -m pip install -e .                 # CPU
 python -m pip install -e . "jax[cuda13]"   # NVIDIA GPU, CUDA 13 as tested (see the JAX installation guide)
 python -m pip install -e ".[cs,plot,test]" # conditional spectra (pygmm), plots, tests
 python -m pip install -e ".[examples]"     # gdown and matplotlib, for Example/ and download_database.py
+python -m pip install -e ".[notebooks]"    # Jupyter, pandas, pygmm, matplotlib, for the notebooks in Example/
 ```
 
 ## Quick start
@@ -111,6 +112,15 @@ of the suite's mean and standard deviation at every coordinate.
 
 Example scripts: `Example/select_hv.py` (horizontal + vertical targets) and `Example/select_cs.py` (conditional spectra, batched). The NGA-West2 text files are downloaded by `python Example/download_database.py`.
 
+Example notebooks in `Example/` (run from that folder; outputs saved from one NVIDIA RTX A6000):
+
+| Notebook | What it shows |
+|---|---|
+| `01_conditional_spectrum.ipynb` | Quick start: a conditional spectrum, one suite with the default search, its check, plots and CSV |
+| `02_horizontal_vertical.ipynb` | Horizontal and vertical targets from files, band and event constraints, the three methods compared |
+| `03_batched_selection.ipynb` | Ten conditional spectra (five $T^*$, two $\varepsilon$) in one `optimize_batch` call against one call each |
+| `04_correlation_term.ipynb` | `weight_corr`: mismatch against correlation error over four weights and five seeds |
+
 ## Tests
 
 ```bash
@@ -120,12 +130,11 @@ pytest
 
 ## Benchmarks and comparisons
 
-The benchmarks of the paper, their result files and figure scripts, and the baselines they compare
-against live in the companion repository
-[mhmdaskari/jax-ground-motion-selection](https://github.com/mhmdaskari/jax-ground-motion-selection):
-the original PyOpenCL code and notebook of the GPU platform of Shokrabadi et al. (2022), an earlier JAX
-reimplementation of it, and the scripts that run Baker and Lee's CS_Selection. None of them is part of
-`gmselect`.
+The benchmarks of the paper (scripts, result files, and the scripts that compute the paper's numbers and
+figures from them) are on the
+[`benchmarks` branch](https://github.com/mhmdaskari/gmselect/tree/benchmarks) of this repository. The
+baseline codes they compare against, Baker and Lee's CS_Selection and the GPU platform of Shokrabadi et al.
+(2022), are not part of `gmselect`.
 
 Shokrabadi, M., Bozorgnia, Y., Burton, H. V., Baker, J. W., Askari, M. (2022). An Efficient Computational Platform for Selecting and Scaling Ground Motion Records while Considering Multiple Target Spectra. https://doi.org/10.34948/N3K01N
 
