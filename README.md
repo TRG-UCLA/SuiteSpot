@@ -73,8 +73,9 @@ fastest (1.3 to 5 times faster than `coordinate`), at a higher objective. A list
 Correlations between periods (and components) are matched as well when the problem has a correlation
 weight, for example `problem_from_database(..., weight_corr=1.0)`. The term is about `weight_corr` times
 the mean squared error of the suite's correlations; the reported `objective` stays the mean and
-standard-deviation mismatch, and `evaluate` adds `corr_term` and `correlation_rmse`. Searches with the term
-take about 1.5 times (conditional spectra) to 6 times (horizontal plus vertical) as long. In the paper,
+standard-deviation mismatch, and `evaluate` adds `corr_term` and `correlation_rmse`. In the benchmarks of
+the paper, searches with the term took about 1.3 times (conditional spectra, 31 periods) to 5 times
+(horizontal plus vertical) as long; the cost grows with the number of period pairs. In the paper,
 `weight_corr=1` on conditional spectra kept the mismatch 48 % below CS_Selection's and its correlation
 error below that of random samples from the target.
 
