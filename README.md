@@ -141,4 +141,4 @@ Shokrabadi, M., Bozorgnia, Y., Burton, H. V., Baker, J. W., Askari, M. (2022). A
 
 ## License
 
-GNU General Public License v3.0.
+BSD 3-Clause License; see `LICENSE`.
