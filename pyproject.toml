@@ -51,6 +51,13 @@ cs = [
 plot = [
   "matplotlib>=3.7"
 ]
+notebooks = [
+  "gdown>=5",
+  "jupyter",
+  "matplotlib>=3.7",
+  "pandas>=2",
+  "pygmm>=0.8"
+]
 
 [tool.setuptools.packages.find]
 include = ["gmselect*"]
