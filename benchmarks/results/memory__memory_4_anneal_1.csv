@@ -1,0 +1,2 @@
+backend,factor,n_records,pool,n,method,weight_corr,score_chunk,status,seconds,cold_seconds,objective,peak_bytes
+gpu,4,86156,83744,30,anneal,1.0,-1,ok,425.88300889590755,431.1297989161685,0.09940035678610264,607360512

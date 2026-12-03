@@ -1,0 +1,2 @@
+backend,factor,n_records,pool,n,method,weight_corr,score_chunk,status,seconds,cold_seconds,objective,peak_bytes
+cpu,1,21539,20936,30,coordinate,1.0,-1,ok,266.1322353705764,262.0912036160007,0.15395395254477132,

@@ -1,0 +1,2 @@
+backend,case,n,method,first_seconds,second_seconds,compile_cache
+gpu,cs-matlab-T1.0,30,greedy,0.9766363957896829,0.012738531921058893,False

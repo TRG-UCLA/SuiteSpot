@@ -1,0 +1,2 @@
+backend,case,n,method,first_seconds,second_seconds,compile_cache
+gpu,hv,30,greedy-default,0.8085167822428048,0.01742825284600258,False

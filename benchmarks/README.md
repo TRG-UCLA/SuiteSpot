@@ -1,0 +1,61 @@
+# Benchmarks of the gmselect paper
+
+This branch holds the scripts and the results of the benchmarks reported in the paper on `gmselect`
+(Askari and Taciroglu, *Advances in Engineering Software*, submitted). The package itself is on `main`.
+
+## Contents
+
+| Path | What it is |
+|---|---|
+| `results/` | Result files of every benchmark in the paper (CSV and JSON) |
+| `paper/paper_numbers.py`, `paper/paper_numbers.md` | Every number quoted in the paper, computed from `results/`, and its output |
+| `paper/make_figures.py`, `paper/paper_style.py` | The result figures of the paper, written to `paper/figures/` |
+| `run_all.sh`, `review_rerun.sh` | Driver scripts for the runs, stage by stage |
+| `run_experiments.py` | Experiments with gmselect: quality, run time, scaling, memory, ablation, batching, grids, correlation term |
+| `compare_cs_matlab.py`, `matlab/` | The conditional-spectrum problems of CS_Selection (Baker and Lee, 2018) solved by gmselect |
+| `score_opencl.py`, `run_opencl_seeds.py`, `check_strict_parity.py` | Runs of the code of Shokrabadi et al. (2022) and their scoring |
+| `repeat_runs.py`, `compare_runs.py` | Repeatability across processes and devices |
+| `sdof_lookup.py` | Ductility of nonlinear oscillators for the stored suites, by lookup in the NGA-West2 inelastic-response database |
+| `correlation_yardstick.py`, `rescore_cs_matlab.py` | Correlation error of random target samples; rescoring of the CS_Selection suites |
+
+## Result files
+
+| Files | Benchmark |
+|---|---|
+| `hv_quality__*`, `hv_strict__*`, `hv_strict_suites__*`, `hv_opencl.csv`, `opencl/opencl_runs.json`, `strict_parity.*` | Horizontal and vertical targets: gmselect against the code of Shokrabadi et al. (2022) |
+| `cs_quality__*`, `cs_matlab.csv`, `cs_matlab_divn*.{csv,json}`, `cs_selection_runs.json` | Conditional spectra: gmselect against CS_Selection, on Eq. (1) and on the objective of CS_Selection |
+| `corr_hv__*`, `corr_cs__*`, `corr_suites__*`, `correlation_yardstick.csv` | Correlation term |
+| `sdof__*`, `sdof_target.csv` | Oscillator ductility |
+| `methods_*`, `coldstart__*`, `scaling_*`, `memory__*` | Run time, first call, scaling with suite size and pool size, memory |
+| `pareto__*`, `ablation__*`, `cd_trace__*` | Settings of annealing, ablation of the joint scale step |
+| `batch__*`, `stripes__*`, `stripes_targets__*` | Batched selection and target grids |
+| `repeat__*` | Repeated runs in separate processes, on the CPU and the GPU |
+| `feasibility__*` | Largest feasible suite size |
+| `environment.json` | Software and hardware of the runs |
+
+`cs_selection_runs.json` holds the selections, scale factors, target and run times of CS_Selection, taken from the
+`.mat` files that `matlab/run_cs_selection.m` writes; `opencl/opencl_runs.json` holds the selections of the code of
+Shokrabadi et al. Record numbers are the RSN of the NGA-West2 flatfile.
+
+## What is not here
+
+- The ground-motion databases (NGA-West2 flatfile and the NGA-West2 inelastic-response database of Mazzoni et
+  al., 2023); they are distributed by PEER.
+- The `.mat` files of CS_Selection and the `.npz` files of the runs of Shokrabadi et al., which also carry spectra
+  of database records. `paper/paper_numbers.py` reads the `.mat` files for its sections on the conditional-spectrum
+  problems, so without them it stops at those sections; `paper/paper_numbers.md` is its full output.
+- The baseline codes: CS_Selection (github.com/bakerjw/CS_Selection) and the code of Shokrabadi et al. (2022).
+  The stages that run them, and the H+V setup of `run_experiments.py`, need those codes.
+
+## Runs
+
+All runs were made on one NVIDIA RTX A6000 and an AMD Ryzen Threadripper PRO 5955WX (`environment.json`), with
+development versions of gmselect 1.0.0. The fixes made after the runs (input checks; target periods that share a
+database column now raise an error) do not change these runs. Regenerate the numbers and figures with
+
+```bash
+python benchmarks/paper/paper_numbers.py > benchmarks/paper/paper_numbers.md
+python benchmarks/paper/make_figures.py
+```
+
+(needs NumPy, pandas, SciPy and Matplotlib).
