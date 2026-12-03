@@ -232,3 +232,97 @@ def test_anneal_reports_the_sweeps_of_every_chain():
     sweeps = res.info["chain_sweeps"]
     assert sweeps.shape == res.info["chain_objectives"].shape == (8,)
     assert sweeps.min() >= 1 and sweeps.max() <= 50
+
+
+# ---- review of 2026-12-02: extended pool, scale lists, period matching, input checks
+
+def _partly_feasible(n_select=40, n_rec=120, cap=100):
+    """A band so narrow that the band-feasible records cannot fill the suite, in a database
+    with few records outside the band, so that the pool is extended by almost all of them."""
+    for band in np.arange(0.5, 2.5, 0.05):
+        p = synthetic_problem(n_select=n_select, band=float(band), cap=cap, n_rec=n_rec)
+        pool = build_pool(p)
+        if 5 <= int(pool.band_feasible.sum()) < p.n_select:
+            return p, pool
+    pytest.fail("no band gives a partly feasible pool")
+
+
+def test_extended_pool_holds_each_record_once():
+    p, pool = _partly_feasible()
+    assert len(np.unique(pool.records)) == len(pool.records)
+
+
+@pytest.mark.parametrize("method", ["coordinate", "anneal"])
+def test_suite_never_repeats_a_record(method):
+    p, _ = _partly_feasible()
+    with pytest.warns(RuntimeWarning, match="band"):
+        r = optimize(p, method, seed=0, n_chains=8, anneal_sweeps=2)
+    assert len(np.unique(r.records)) == len(r.records) == p.n_select
+
+
+def test_event_cap_that_cannot_be_met_raises():
+    p = synthetic_problem(n_select=12, band=None, n_rec=200, n_ev=3, cap=3)   # at most 9 records
+    with pytest.raises(ValueError, match="event cap"):
+        optimize(p, "coordinate")
+    with pytest.raises(ValueError, match="event cap"):
+        optimize_batch([p])
+
+
+@pytest.mark.parametrize("method", ["greedy", "coordinate"])
+def test_scale_list_is_respected(method):
+    p = synthetic_problem(n_select=8, band=None)
+    grid = np.array([0.5, 1.0, 2.0])
+    r = optimize(p, method, seed=0, scale_grid=grid)
+    sf = np.exp(np.asarray(r.log_scales, float))
+    assert np.all(np.min(np.abs(sf[:, None] - grid[None, :]), axis=1) < 1e-4)
+
+
+def test_scale_list_with_anneal_raises():
+    p = synthetic_problem(n_select=8, band=None)
+    with pytest.raises(ValueError, match="scale_grid"):
+        optimize(p, "anneal", scale_grid=[0.5, 1.0, 2.0])
+
+
+def test_scale_list_outside_the_limits_is_dropped():
+    p = synthetic_problem(n_select=8, band=None)          # scale limits 0.1 to 5
+    with pytest.warns(UserWarning, match="outside"):
+        r = optimize(p, "coordinate", seed=0, scale_grid=[0.5, 1.0, 8.0])
+    assert np.all(np.exp(r.log_scales) <= 5.0 + 1e-6)
+    with pytest.raises(ValueError, match="positive"):
+        optimize(p, "coordinate", scale_grid=[0.0, 1.0])
+
+
+def test_unknown_method_or_init_raises_before_any_work():
+    p = synthetic_problem(n_select=8, band=None)
+    with pytest.raises(ValueError, match="method"):
+        optimize(p, "steepest")
+    with pytest.raises(ValueError, match="init"):
+        optimize(p, "coordinate", init="sample_optimal")
+
+
+def test_chain_count_rounding_is_reported():
+    p = synthetic_problem(n_select=8, band=None)
+    with pytest.warns(UserWarning, match="n_chains"):
+        r = optimize(p, "anneal", seed=0, n_chains=20, chain_batch=16, anneal_sweeps=1)
+    assert r.info["chain_objectives"].shape == (16,)
+
+
+def _db_and_target(target_periods):
+    db_periods = np.array([0.1, 0.2, 0.3, 0.5, 1.0, 2.0, 2.2, 3.0])
+    rng = np.random.default_rng(0)
+    db = gmselect.GroundMotionDatabase.from_arrays(db_periods, {"H": rng.uniform(0.05, 1.0, (30, 8))}, np.arange(30))
+    t = np.asarray(target_periods, float)
+    comp = gmselect.Component("H", t, np.log(np.full(t.size, 0.2)), np.full(t.size, 0.5), 1.0)
+    return db, gmselect.TargetSet.independent([comp])
+
+
+def test_two_target_periods_on_one_database_period_raise():
+    db, ts = _db_and_target([0.2, 1.0, 2.0, 2.0434])
+    with pytest.raises(ValueError, match="share a database period"):
+        gmselect.problem_from_database(db, ts, n_select=5, band_sigma=None, require_vs30=False)
+
+
+def test_target_period_off_the_database_grid_warns():
+    db, ts = _db_and_target([0.2, 1.0, 2.5])
+    with pytest.warns(UserWarning, match="not on the database grid"):
+        gmselect.problem_from_database(db, ts, n_select=5, band_sigma=None, require_vs30=False)

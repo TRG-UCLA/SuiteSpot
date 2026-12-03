@@ -2,9 +2,9 @@
 
 ``correlation_horizontal``  Baker and Jayaram (2008), valid for 0.01-10 s.
 ``correlation_vertical`` and ``correlation_horizontal_vertical``: the
-vertical and horizontal-vertical relationships used by the platform of
-Shokrabadi et al. (2022) for multicomponent targets (periods clipped to
-0.05-5 s); see the paper for their source.
+vertical and horizontal-vertical correlations of Baker and Cornell (2006),
+Bull. Seismol. Soc. Am. 96(1), 215-227, as used by Shokrabadi et al. (2022)
+for multicomponent targets (periods clipped to their range of 0.05-5 s).
 
 All functions take a vector of periods (s) and return the full correlation
 matrix in double precision.

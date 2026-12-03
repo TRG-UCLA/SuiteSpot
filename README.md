@@ -16,6 +16,7 @@ What it does:
 python -m pip install -e .                 # CPU
 python -m pip install -e . "jax[cuda13]"   # NVIDIA GPU, CUDA 13 as tested (see the JAX installation guide)
 python -m pip install -e ".[cs,plot,test]" # conditional spectra (pygmm), plots, tests
+python -m pip install -e ".[examples]"     # gdown and matplotlib, for Example/ and download_database.py
 ```
 
 ## Quick start
@@ -45,20 +46,22 @@ Conditional spectra, and many targets in one call:
 ```python
 import numpy as np
 
-cs = gmselect.bssa14_conditional_spectrum(np.logspace(-1, 1, 30), t_star=1.0, epsilon=2.0,
+periods = db.periods[(db.periods >= 0.1) & (db.periods <= 10)]   # database periods, T* = 1 s among them
+cs = gmselect.bssa14_conditional_spectrum(periods, t_star=1.0, epsilon=2.0,
                                       mag=7.0, dist_jb=10.0, v_s30=400.0)        # needs pygmm
 k = int(np.argmin(abs(cs.components[0].periods - 1.0)))
 p = gmselect.problem_from_database(db, cs, n_select=30, band_sigma=None, max_per_event=3)
 p = gmselect.with_conditional_scaling(p, "H", k)
-results = gmselect.optimize_batch([p, p_other, p_third])    # same n_select, one device call
+results = gmselect.optimize_batch([p, p2, p3])    # p2, p3: problems built like p for other T* (same n_select)
 ```
 
 Methods of `gmselect.optimize`. The default, `anneal` with 64 chains and 20 sweeps, is the recommended
 method on a GPU: in the benchmarks of the paper it gave the lowest objective. Raise `n_chains` or
 `anneal_sweeps` for a lower objective at a higher cost (`anneal_sweeps=0` is multi-start coordinate descent).
-Use `coordinate` when run time matters most, on a CPU, and for batches (`optimize_batch`). `greedy` is the
-classical rule: it gives a higher objective than `coordinate`, and is faster only when the candidate pool is
-very large (no band), most of all on a CPU.
+Use `coordinate` on a CPU and for batches (`optimize_batch`): it converges to a local optimum in a fraction
+of the time of `anneal`. `greedy` is the classical fixed-pass rule: in the benchmarks of the paper it was the
+fastest (1.3 to 5 times faster than `coordinate`), at a higher objective. A list of scale factors
+(`scale_grid`) is supported by `greedy` and `coordinate`.
 
 | `method` | What it does |
 |---|---|
@@ -102,7 +105,7 @@ programs.
 Platforms. On a CPU the package runs on Linux, macOS and Windows. On an NVIDIA GPU it needs the CUDA build
 of JAX, which is available for Linux (on Windows, through WSL2).
 
-Plots (need matplotlib): `gmselect.plotting.plot_suite` draws the scaled records of one component with
+Plots (need matplotlib and `import gmselect.plotting`): `gmselect.plotting.plot_suite` draws the scaled records of one component with
 the median and spread of the suite and of the target, and `gmselect.plotting.plot_moment_errors` the error
 of the suite's mean and standard deviation at every coordinate.
 

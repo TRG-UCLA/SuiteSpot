@@ -396,6 +396,37 @@ class SelectionProblem:
         return replace(self, n_select=int(n_select))
 
 
+PERIOD_TOLERANCE = 1e-3   # |ln(T_database / T_target)| above which a period match is reported
+
+
+def _period_columns(database, comp) -> np.ndarray:
+    """Database column of every target period of ``comp`` (nearest period).  Two target periods
+    may not share a column: the second would repeat the first and add a constant to the
+    objective.  A target period that is not on the database grid is reported."""
+    idx = database.matched_period_indices(comp.periods)
+    periods = np.asarray(comp.periods, dtype=np.float64).reshape(-1)
+    cols, counts = np.unique(idx, return_counts=True)
+    if np.any(counts > 1):
+        shared = [(float(database.periods[c]), periods[idx == c].tolist()) for c in cols[counts > 1]]
+        raise ValueError(
+            f"Target periods of {comp.name!r} share a database period (database period, target periods): "
+            f"{shared}. Use target periods on the database grid, or drop one of each pair."
+        )
+    off = np.abs(np.log(database.periods[idx] / periods))
+    if np.any(off > PERIOD_TOLERANCE):
+        import warnings
+
+        far = periods[off > PERIOD_TOLERANCE]
+        warnings.warn(
+            f"{len(far)} target period(s) of {comp.name!r} are not on the database grid and are matched to "
+            f"the nearest database period (largest difference {100 * float(np.expm1(off.max())):.1f}%): "
+            f"{np.round(far, 4).tolist()}.",
+            UserWarning,
+            stacklevel=3,
+        )
+    return idx
+
+
 def problem_from_database(
     database,
     targets: TargetSet,
@@ -429,9 +460,9 @@ def problem_from_database(
         if columns and comp.name in columns:
             arr = np.asarray(columns[comp.name], dtype=np.float64)
             arr = arr.reshape(-1, 1) if arr.ndim == 1 else arr
-            idx = None if arr.shape[1] == 1 else database.matched_period_indices(comp.periods)
+            idx = None if arr.shape[1] == 1 else _period_columns(database, comp)
         elif comp.name in database.spectra:
-            idx = database.matched_period_indices(comp.periods)
+            idx = _period_columns(database, comp)
             arr = database.spectra[comp.name]
         elif comp.name in database.scalars:
             idx, arr = None, database.scalars[comp.name].reshape(-1, 1)

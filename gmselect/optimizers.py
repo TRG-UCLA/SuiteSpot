@@ -18,7 +18,8 @@ factor out continuously, and offers three searches built on it:
                 coordinate descent; the best chain is polished by the best
                 single swap over all slots until none improves.
 
-Everything after the pool is built runs inside one ``jax.jit`` call.
+After the pool is built, greedy and coordinate descent run as one compiled (``jax.jit``)
+program; annealed Gibbs sampling runs as two (the chains, then the polish).
 """
 
 from __future__ import annotations
@@ -72,7 +73,8 @@ def build_pool(problem: SelectionProblem, extra_factor: float = 3.0, max_pool: i
         order = np.argsort(np.where(problem.valid & ~feas, viol, np.inf), kind="stable")
         need = int(max(extra_factor * problem.n_select * 5, 256))
         extra = order[:need]
-        extra = extra[np.isfinite(viol[extra]) & problem.valid[extra]]
+        # Only records outside the band: the band-feasible ones are already in ``rows``.
+        extra = extra[np.isfinite(viol[extra]) & problem.valid[extra] & ~feas[extra]]
         rows = np.concatenate([rows, extra])
     if max_pool is not None and len(rows) > max_pool:
         import warnings
@@ -655,7 +657,8 @@ def simulate_target_samples(problem: SelectionProblem, n: int, seed: int, n_tria
 
         warnings.warn(
             f"Target correlation matrix is not positive semi-definite (smallest eigenvalue "
-            f"{min_eig:.3g}); the nearest valid correlation matrix is used for sampling.",
+            f"{min_eig:.3g}); for sampling it is repaired by raising its negative eigenvalues to a small "
+            f"positive value and rescaling to a unit diagonal.",
             RuntimeWarning,
             stacklevel=3,
         )
@@ -805,8 +808,9 @@ def optimize(
 
     The default, annealed Gibbs sampling with 64 chains and 20 sweeps, is the
     recommended method; more chains or sweeps lower the objective further at a
-    higher cost.  ``"coordinate"`` is the fastest option, and ``"greedy"``
-    reproduces the classical fixed-pass rule.
+    higher cost.  ``"coordinate"`` converges to a local optimum in a fraction
+    of the time and is the method of ``optimize_batch``; ``"greedy"`` reproduces
+    the classical fixed-pass rule and is the fastest, at a higher objective.
 
     ``method``: ``"anneal"``, ``"coordinate"`` or ``"greedy"`` (``n_passes``
     fixed sweeps of slot replacements, the classical rule of Jayaram et al. 2011
@@ -815,7 +819,8 @@ def optimize(
     coordinate descent (``n_chains`` starts in parallel, no annealing).
     ``init``: ``"sample-sequential"`` (classical), ``"sample-optimal"`` (moment-exact
     samples + optimal assignment) or ``"random"``.
-    ``scale_grid``: discrete scale factors; ``None`` means continuous.
+    ``scale_grid``: discrete scale factors for ``greedy`` and ``coordinate``
+    (values outside [scale_min, scale_max] are dropped); ``None`` means continuous.
     ``joint_scales``: end each coordinate-descent sweep with a joint step on all
     scale factors (continuous scales only); ``False`` reproduces one-at-a-time
     scale updates, for ablation.
@@ -824,12 +829,26 @@ def optimize(
     ``max_pool``: keep at most this many candidate records (default: all).
     """
     t_start = time.perf_counter()
+    if method not in METHODS:
+        raise ValueError(f"Unknown method {method!r}; use 'anneal', 'coordinate' or 'greedy'.")
+    if initial is None and init not in INITS:
+        raise ValueError(f"Unknown init {init!r}; use 'sample-optimal', 'sample-sequential' or 'random'.")
+    if method == "anneal" and (t0 <= 0 or t1 <= 0 or n_chains < 1 or chain_batch < 1):
+        raise ValueError("t0 and t1 must be positive, n_chains and chain_batch at least 1.")
     fixed_scales = _has_fixed_scales(problem)
     if fixed_scales and scale_grid is not None:
         raise ValueError("scale_grid cannot be used when scale factors are fixed (conditional scaling or is_scaled=False).")
+    if scale_grid is not None:
+        if method == "anneal":
+            raise ValueError(
+                "scale_grid is supported by method='greedy' and method='coordinate' only; "
+                "annealed Gibbs sampling searches continuous scale factors."
+            )
+        scale_grid = _checked_scale_grid(problem, scale_grid)
     pool = pool or build_pool(problem, max_pool=max_pool)
     m = len(pool.records)
     nsel = problem.n_select
+    _check_capacity(problem, pool)
     _warn_if_infeasible(problem, pool)
     if m < nsel:
         raise ValueError(f"Only {m} candidate records for a suite of {nsel}.")
@@ -880,7 +899,16 @@ def optimize(
         )
     elif method == "anneal":
         chain_batch = min(chain_batch, n_chains)
-        n_chains = max(chain_batch, (n_chains // chain_batch) * chain_batch)
+        rounded = max(chain_batch, (n_chains // chain_batch) * chain_batch)
+        if rounded != n_chains:
+            import warnings
+
+            warnings.warn(
+                f"n_chains={n_chains} is not a multiple of chain_batch={chain_batch}; running {rounded} chains.",
+                UserWarning,
+                stacklevel=2,
+            )
+        n_chains = rounded
         steps = anneal_sweeps * nsel
         sel, c, fs, chain_sweeps = _anneal_kernel(
             k, jax.random.PRNGKey(rng_seed), sel0, c0, jnp.float32(t0), jnp.float32(t1),
@@ -916,6 +944,44 @@ def optimize(
         max_feasible_suite=pool.max_suite,
         info=info,
     )
+
+
+METHODS = ("anneal", "coordinate", "greedy")
+INITS = ("sample-optimal", "sample-sequential", "random")
+
+
+def _checked_scale_grid(problem: SelectionProblem, scale_grid) -> np.ndarray:
+    """A user list of scale factors: positive, and inside [scale_min, scale_max]
+    (values outside are dropped with a warning, so the scale limits stay hard)."""
+    g = np.unique(np.asarray(scale_grid, dtype=np.float64).reshape(-1))
+    if g.size == 0 or not np.all(np.isfinite(g)) or np.any(g <= 0):
+        raise ValueError("scale_grid must hold positive, finite scale factors.")
+    lo, hi = problem.scale_min * (1 - 1e-6), problem.scale_max * (1 + 1e-6)
+    inside = (g >= lo) & (g <= hi)
+    if not inside.all():
+        import warnings
+
+        warnings.warn(
+            f"{int((~inside).sum())} value(s) of scale_grid lie outside [scale_min, scale_max] = "
+            f"[{problem.scale_min:g}, {problem.scale_max:g}] and are not used.",
+            UserWarning,
+            stacklevel=3,
+        )
+    if not inside.any():
+        raise ValueError("No value of scale_grid lies within [scale_min, scale_max].")
+    return g[inside]
+
+
+def _check_capacity(problem: SelectionProblem, pool: Pool) -> None:
+    """A suite of n_select distinct records must exist under the event cap, band or not."""
+    counts = np.bincount(pool.event, minlength=pool.n_events)
+    capacity = int(np.minimum(counts, problem.max_per_event).sum())
+    if capacity < problem.n_select:
+        raise ValueError(
+            f"No suite of {problem.n_select} distinct records meets the event cap: the candidate records "
+            f"allow at most {capacity} (at most {problem.max_per_event} per earthquake). Raise max_per_event, "
+            "widen the scale limits or the record filters, or select fewer records."
+        )
 
 
 def _warn_if_infeasible(problem: SelectionProblem, pool: Pool, stacklevel: int = 3) -> None:
@@ -996,6 +1062,7 @@ def optimize_batch(
         raise ValueError("All problems in a batch must select the same number of records.")
     pools = [build_pool(p, max_pool=max_pool) for p in problems]
     for prob, pool in zip(problems, pools):
+        _check_capacity(prob, pool)
         _warn_if_infeasible(prob, pool)
         if len(pool.records) < nsel:
             raise ValueError(f"Only {len(pool.records)} candidate records for a suite of {nsel}.")
