@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-import gmselect
+import suitespot
 
 from test_optimizers import synthetic_problem
 
@@ -33,7 +33,7 @@ def check(db, table):
 
 def test_database_from_a_mapping_of_columns():
     table = flat_table()
-    db = gmselect.GroundMotionDatabase.from_dataframe(
+    db = suitespot.GroundMotionDatabase.from_dataframe(
         table, {"H": r"T([0-9.]+)S", "V": {0.1: "V0.100S", 0.5: "V0.500S", 1.0: "V1.000S"}},
         event="EQID", record_id="RSN", vs30="Vs30", scalars={"Ds": "D5-95"}, metadata={"station": "Station"},
     )
@@ -43,7 +43,7 @@ def test_database_from_a_mapping_of_columns():
 def test_database_from_a_pandas_table():
     pd = pytest.importorskip("pandas")
     table = flat_table()
-    db = gmselect.GroundMotionDatabase.from_dataframe(
+    db = suitespot.GroundMotionDatabase.from_dataframe(
         pd.DataFrame(table), {"H": r"T([0-9.]+)S", "V": r"V([0-9.]+)S"},
         event="EQID", record_id="RSN", vs30="Vs30", scalars={"Ds": "D5-95"}, metadata={"station": "Station"},
     )
@@ -51,31 +51,31 @@ def test_database_from_a_pandas_table():
 
 
 def test_table_problem_drops_records_with_missing_values():
-    db = gmselect.GroundMotionDatabase.from_dataframe(
+    db = suitespot.GroundMotionDatabase.from_dataframe(
         flat_table(), {"H": r"T([0-9.]+)S"}, event="EQID", vs30="Vs30", scalars={"Ds": "D5-95"},
     )
-    ts = gmselect.TargetSet.independent([
-        gmselect.Component("H", db.periods, np.log([0.3, 0.2, 0.1]), np.full(3, 0.5)),
-        gmselect.Component("Ds", np.array([0.0]), np.log([15.0]), np.array([0.5]), 1.0, alpha=0.0),
+    ts = suitespot.TargetSet.independent([
+        suitespot.Component("H", db.periods, np.log([0.3, 0.2, 0.1]), np.full(3, 0.5)),
+        suitespot.Component("Ds", np.array([0.0]), np.log([15.0]), np.array([0.5]), 1.0, alpha=0.0),
     ])
-    p = gmselect.problem_from_database(db, ts, n_select=2, band_sigma=None)
+    p = suitespot.problem_from_database(db, ts, n_select=2, band_sigma=None)
     assert p.valid.tolist() == [True, True, False, False, False, True]
 
 
 def test_table_components_must_share_periods():
     table = flat_table()
     with pytest.raises(ValueError, match="periods"):
-        gmselect.GroundMotionDatabase.from_dataframe(
+        suitespot.GroundMotionDatabase.from_dataframe(
             table, {"H": r"T([0-9.]+)S", "V": {0.1: "V0.100S", 0.5: "V0.500S"}}, event="EQID"
         )
     with pytest.raises(KeyError):
-        gmselect.GroundMotionDatabase.from_dataframe(table, {"H": r"Sa([0-9.]+)"}, event="EQID")
+        suitespot.GroundMotionDatabase.from_dataframe(table, {"H": r"Sa([0-9.]+)"}, event="EQID")
 
 
 def test_target_set_file_round_trip(tmp_path):
     ts = synthetic_problem().targets
     path = ts.to_json(tmp_path / "targets" / "hv.json")
-    back = gmselect.TargetSet.from_json(path)
+    back = suitespot.TargetSet.from_json(path)
     assert [c.name for c in back.components] == ["H", "V"]
     for a, b in zip(ts.components, back.components):
         assert np.array_equal(a.periods, b.periods) and np.array_equal(a.mean_log, b.mean_log)
@@ -85,4 +85,4 @@ def test_target_set_file_round_trip(tmp_path):
 
 def test_target_set_rejects_other_files():
     with pytest.raises(ValueError, match="target set"):
-        gmselect.TargetSet.from_dict({"components": []})
+        suitespot.TargetSet.from_dict({"components": []})

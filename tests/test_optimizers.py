@@ -3,8 +3,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from gmselect.objective import check_constraints, evaluate, objective
-from gmselect.optimizers import (
+from suitespot.objective import check_constraints, evaluate, objective
+from suitespot.optimizers import (
     _g,
     _suite_value,
     build_pool,
@@ -12,8 +12,8 @@ from gmselect.optimizers import (
     optimize,
     optimize_batch,
 )
-from gmselect.problem import Component, SelectionProblem, TargetSet, nearest_correlation
-from gmselect.targets import conditional_spectrum, with_conditional_scaling
+from suitespot.problem import Component, SelectionProblem, TargetSet, nearest_correlation
+from suitespot.targets import conditional_spectrum, with_conditional_scaling
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -290,7 +290,7 @@ def brute_correlation_term(problem, records, c):
 
 
 def test_correlation_term_matches_brute_force():
-    from gmselect.objective import objective_terms
+    from suitespot.objective import objective_terms
 
     p = correlated_problem(weight_corr=0.7)
     rng = np.random.default_rng(3)
@@ -305,7 +305,7 @@ def test_correlation_term_matches_brute_force():
 def test_correlation_term_is_close_to_squared_correlation_error():
     """With the suite's standard deviations equal to the target, the term is
     the mean squared correlation error to second order."""
-    from gmselect.objective import pair_spread_mismatch
+    from suitespot.objective import pair_spread_mismatch
 
     p = correlated_problem(weight_corr=1.0)
     t = p.targets
@@ -319,7 +319,7 @@ def test_correlation_term_is_close_to_squared_correlation_error():
 
 
 def test_correlation_term_vanishes_for_moment_exact_suite():
-    from gmselect.objective import objective_terms
+    from suitespot.objective import objective_terms
 
     p = correlated_problem(weight_corr=1.0)
     t = p.targets
@@ -344,7 +344,7 @@ def test_zero_correlation_weight_adds_no_coordinates():
 
 
 def test_kernel_value_includes_correlation_term():
-    from gmselect.objective import objective_terms
+    from suitespot.objective import objective_terms
 
     p = correlated_problem(weight_corr=2.0)
     pool = build_pool(p)
@@ -360,7 +360,7 @@ def test_kernel_value_includes_correlation_term():
 
 
 def test_correlation_weight_lowers_correlation_error():
-    from gmselect.objective import quality_metrics
+    from suitespot.objective import quality_metrics
 
     errs = {0.0: [], 3.0: []}
     for w in errs:
@@ -374,7 +374,7 @@ def test_correlation_weight_lowers_correlation_error():
 def test_batch_supports_correlation_term():
     p1 = correlated_problem(weight_corr=1.0, seed=0)
     p2 = correlated_problem(weight_corr=1.0, seed=1)
-    from gmselect.objective import objective_terms
+    from suitespot.objective import objective_terms
 
     batch = optimize_batch([p1, p2], seed=0)
     for p, b in zip((p1, p2), batch):

@@ -5,10 +5,10 @@ import jax
 import numpy as np
 import pytest
 
-import gmselect
-from gmselect.optimizers import _random_suite, build_pool, make_consts, optimize, optimize_batch
-from gmselect.problem import SelectionProblem
-from gmselect.targets import conditional_spectrum, with_conditional_scaling
+import suitespot
+from suitespot.optimizers import _random_suite, build_pool, make_consts, optimize, optimize_batch
+from suitespot.problem import SelectionProblem
+from suitespot.targets import conditional_spectrum, with_conditional_scaling
 
 from test_data import _write_folder
 from test_optimizers import synthetic_problem
@@ -66,12 +66,12 @@ def test_missing_or_nonpositive_values_make_a_record_invalid():
     h[1, 0], h[2, 1], h[3, 2] = 0.0, -999.0, np.nan
     arias = np.full(8, 2.5e7)   # a large scalar IM must not be clipped
     arias[4] = 0.0
-    db = gmselect.GroundMotionDatabase.from_arrays([0.1, 1.0, 2.0], {"H": h}, np.arange(8), scalars={"Ia": arias})
-    ts = gmselect.TargetSet.independent([
-        gmselect.Component("H", np.array([0.1, 1.0, 2.0]), np.log([0.3, 0.2, 0.1]), np.full(3, 0.5), 1.0),
-        gmselect.Component("Ia", np.array([0.0]), np.log([1e7]), np.array([0.8]), 1.0, alpha=2.0),
+    db = suitespot.GroundMotionDatabase.from_arrays([0.1, 1.0, 2.0], {"H": h}, np.arange(8), scalars={"Ia": arias})
+    ts = suitespot.TargetSet.independent([
+        suitespot.Component("H", np.array([0.1, 1.0, 2.0]), np.log([0.3, 0.2, 0.1]), np.full(3, 0.5), 1.0),
+        suitespot.Component("Ia", np.array([0.0]), np.log([1e7]), np.array([0.8]), 1.0, alpha=2.0),
     ])
-    p = gmselect.problem_from_database(db, ts, n_select=2, band_sigma=None, require_vs30=False)
+    p = suitespot.problem_from_database(db, ts, n_select=2, band_sigma=None, require_vs30=False)
     assert p.valid.tolist() == [True, False, False, False, False, True, True, True]
     assert np.all(np.isfinite(p.x))
     assert np.allclose(p.x[0, :3], np.log(h[0]))
@@ -160,23 +160,23 @@ def test_batch_runs_on_a_named_device():
 
 def test_cache_is_rebuilt_when_a_source_file_changes(tmp_path):
     folder = _write_folder(tmp_path)
-    first = gmselect.GroundMotionDatabase.from_folder(folder)
-    np.load(folder / ".gmselect_cache.npz")["record_ids"]   # readable without pickle
+    first = suitespot.GroundMotionDatabase.from_folder(folder)
+    np.load(folder / ".suitespot_cache.npz")["record_ids"]   # readable without pickle
     np.savetxt(folder / "RotD50.txt", 2.0 * first.spectra["H"], fmt="%.9e")
-    second = gmselect.GroundMotionDatabase.from_folder(folder)
+    second = suitespot.GroundMotionDatabase.from_folder(folder)
     assert np.allclose(second.spectra["H"], 2.0 * first.spectra["H"])
-    third = gmselect.GroundMotionDatabase.from_folder(folder)
+    third = suitespot.GroundMotionDatabase.from_folder(folder)
     assert np.array_equal(third.spectra["H"], second.spectra["H"])
     assert third.record_ids.tolist() == first.record_ids.tolist()
 
 
 def test_selection_file_of_an_empty_selection_is_empty(tmp_path):
-    db = gmselect.GroundMotionDatabase.from_folder(_write_folder(tmp_path), cache=False)
-    empty = gmselect.OptimizeResult(
+    db = suitespot.GroundMotionDatabase.from_folder(_write_folder(tmp_path), cache=False)
+    empty = suitespot.OptimizeResult(
         records=np.zeros(0, np.int64), log_scales=np.zeros(0), method="coordinate", seconds=0.0, iterations=0,
         pool_size=0, max_feasible_suite=0,
     )
-    path = gmselect.io.write_selection_csv(tmp_path / "out" / "none.csv", db, empty)
+    path = suitespot.io.write_selection_csv(tmp_path / "out" / "none.csv", db, empty)
     assert path.read_text() == ""
 
 
@@ -185,7 +185,7 @@ def test_moment_error_plot_shades_every_other_component():
     import matplotlib
 
     matplotlib.use("Agg")
-    from gmselect.plotting import plot_moment_errors
+    from suitespot.plotting import plot_moment_errors
 
     p = synthetic_problem()   # two components with six periods each
     res = optimize(p, "coordinate")
@@ -198,9 +198,9 @@ def test_conditional_spectrum_takes_a_region():
     pytest.importorskip("pygmm")
     periods = np.array([0.1, 0.5, 1.0, 2.0])
     kw = dict(mag=7.0, dist_jb=10.0, v_s30=400.0)
-    default = gmselect.targets.bssa14_conditional_spectrum(periods, 1.0, 1.5, **kw)
-    same = gmselect.targets.bssa14_conditional_spectrum(periods, 1.0, 1.5, region="california", **kw)
-    other = gmselect.targets.bssa14_conditional_spectrum(periods, 1.0, 1.5, region="japan", **kw)
+    default = suitespot.targets.bssa14_conditional_spectrum(periods, 1.0, 1.5, **kw)
+    same = suitespot.targets.bssa14_conditional_spectrum(periods, 1.0, 1.5, region="california", **kw)
+    other = suitespot.targets.bssa14_conditional_spectrum(periods, 1.0, 1.5, region="japan", **kw)
     assert np.allclose(default.mean, same.mean)
     assert not np.allclose(default.mean, other.mean)
 
@@ -222,7 +222,7 @@ def test_polish_does_not_raise_the_objective():
     kw = dict(seed=0, n_chains=8, anneal_sweeps=2)
     polished = optimize(p, "anneal", **kw)
     plain = optimize(p, "anneal", polish=False, **kw)
-    value = lambda r: gmselect.objective(p, r.records, r.log_scales)
+    value = lambda r: suitespot.objective(p, r.records, r.log_scales)
     assert value(polished) <= value(plain) * (1 + 1e-6)
 
 
@@ -310,19 +310,19 @@ def test_chain_count_rounding_is_reported():
 def _db_and_target(target_periods):
     db_periods = np.array([0.1, 0.2, 0.3, 0.5, 1.0, 2.0, 2.2, 3.0])
     rng = np.random.default_rng(0)
-    db = gmselect.GroundMotionDatabase.from_arrays(db_periods, {"H": rng.uniform(0.05, 1.0, (30, 8))}, np.arange(30))
+    db = suitespot.GroundMotionDatabase.from_arrays(db_periods, {"H": rng.uniform(0.05, 1.0, (30, 8))}, np.arange(30))
     t = np.asarray(target_periods, float)
-    comp = gmselect.Component("H", t, np.log(np.full(t.size, 0.2)), np.full(t.size, 0.5), 1.0)
-    return db, gmselect.TargetSet.independent([comp])
+    comp = suitespot.Component("H", t, np.log(np.full(t.size, 0.2)), np.full(t.size, 0.5), 1.0)
+    return db, suitespot.TargetSet.independent([comp])
 
 
 def test_two_target_periods_on_one_database_period_raise():
     db, ts = _db_and_target([0.2, 1.0, 2.0, 2.0434])
     with pytest.raises(ValueError, match="share a database period"):
-        gmselect.problem_from_database(db, ts, n_select=5, band_sigma=None, require_vs30=False)
+        suitespot.problem_from_database(db, ts, n_select=5, band_sigma=None, require_vs30=False)
 
 
 def test_target_period_off_the_database_grid_warns():
     db, ts = _db_and_target([0.2, 1.0, 2.5])
     with pytest.warns(UserWarning, match="not on the database grid"):
-        gmselect.problem_from_database(db, ts, n_select=5, band_sigma=None, require_vs30=False)
+        suitespot.problem_from_database(db, ts, n_select=5, band_sigma=None, require_vs30=False)

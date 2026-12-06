@@ -116,7 +116,7 @@ class TargetSet:
     def to_dict(self) -> dict:
         """Plain numbers and lists, for JSON or YAML."""
         return {
-            "format": "gmselect.TargetSet",
+            "format": "suitespot.TargetSet",
             "version": 1,
             "components": [
                 {
@@ -134,8 +134,8 @@ class TargetSet:
 
     @classmethod
     def from_dict(cls, data: dict) -> "TargetSet":
-        if data.get("format") != "gmselect.TargetSet":
-            raise ValueError("Not a gmselect target set.")
+        if data.get("format") != "suitespot.TargetSet":
+            raise ValueError("Not a SuiteSpot target set.")
         comps = [
             Component(c["name"], c["periods"], c["mean_log"], c["std_log"], c.get("weight", 1.0), c.get("alpha", 1.0))
             for c in data["components"]
@@ -194,7 +194,7 @@ class TargetSet:
         inter_period_correlation: bool = True,
     ) -> "TargetSet":
         """Horizontal plus vertical spectra with the inter-period correlation models
-        of :mod:`gmselect.correlation`."""
+        of :mod:`suitespot.correlation`."""
         periods = np.asarray(periods, dtype=np.float64)
         h = Component("H", periods, mean_log_h, std_h, weight_h, 1.0)
         v = Component("V", periods, mean_log_v, std_v, weight_v, 1.0)
@@ -285,7 +285,7 @@ class SelectionProblem:
     ``valid``  (N,) records allowed at all (Vs30 known, usable frequency, user filters).
     ``eqid``   (N,) event id used for the per-event cap.
     ``weight_corr``  weight of the optional correlation term (0: off); see
-    :func:`gmselect.objective.correlation_term`.
+    :func:`suitespot.objective.correlation_term`.
     """
 
     targets: TargetSet
@@ -445,7 +445,7 @@ def problem_from_database(
     record_mask: np.ndarray | None = None,
     columns: dict[str, np.ndarray] | None = None,
 ) -> SelectionProblem:
-    """Build a problem from a :class:`gmselect.GroundMotionDatabase`.
+    """Build a problem from a :class:`suitespot.GroundMotionDatabase`.
 
     Each target component is looked up by name among the database's spectral
     arrays (matched to the nearest database period) or scalar IMs; ``columns``

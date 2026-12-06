@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "gmselect"
+name = "suitespot"
 version = "1.0.0"
 description = "GPU-accelerated, constraint-aware selection of ground-motion records for multiple target spectra"
 readme = "README.md"
@@ -34,8 +34,8 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/mhmdaskari/gmselect"
-Issues = "https://github.com/mhmdaskari/gmselect/issues"
+Repository = "https://github.com/TRG-UCLA/SuiteSpot"
+Issues = "https://github.com/TRG-UCLA/SuiteSpot/issues"
 
 [project.optional-dependencies]
 examples = [
@@ -60,7 +60,7 @@ notebooks = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["gmselect*"]
+include = ["suitespot*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -171,7 +171,7 @@ class GroundMotionDatabase:
         folder = Path(folder)
         spectra = dict(spectra or NGA_WEST2_SPECTRA)
         metadata = dict(NGA_WEST2_METADATA if metadata is None else metadata)
-        cache_path = folder / ".gmselect_cache.npz"
+        cache_path = folder / ".suitespot_cache.npz"
         sources = ["Periods.txt", "EQID.txt", "RSN.txt", "soil-Vs30.txt", *spectra.values(), *metadata.values()]
         stamps = sorted(_file_stamp(folder / f) for f in set(sources) if (folder / f).exists())
         key = repr(sorted(spectra.items())) + repr(sorted(metadata.items())) + repr(stamps)

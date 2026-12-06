@@ -5,9 +5,9 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-import gmselect.optimizers as opt
-from gmselect.optimizers import _g, _record_scores, _score_chunk, _state_from, build_pool, make_consts, optimize, optimize_batch
-from gmselect.targets import with_conditional_scaling
+import suitespot.optimizers as opt
+from suitespot.optimizers import _g, _record_scores, _score_chunk, _state_from, build_pool, make_consts, optimize, optimize_batch
+from suitespot.targets import with_conditional_scaling
 
 from test_optimizers import synthetic_problem
 

@@ -3,8 +3,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import gmselect
-from gmselect.correlation import correlation_horizontal
+import suitespot
+from suitespot.correlation import correlation_horizontal
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "Example"
@@ -26,30 +26,30 @@ def _write_folder(tmp_path, n=6, p=4, seed=0):
 
 def test_database_from_folder_reads_and_caches(tmp_path):
     folder = _write_folder(tmp_path)
-    db = gmselect.GroundMotionDatabase.from_folder(folder)
+    db = suitespot.GroundMotionDatabase.from_folder(folder)
     assert db.n_records == 6
     assert set(db.spectra) == {"H", "V"}
     assert np.isnan(db.vs30[1])
     assert db.record_ids[0] == "100"
     assert "magnitude" in db.metadata
-    assert (folder / ".gmselect_cache.npz").exists()
-    again = gmselect.GroundMotionDatabase.from_folder(folder)
+    assert (folder / ".suitespot_cache.npz").exists()
+    again = suitespot.GroundMotionDatabase.from_folder(folder)
     assert np.array_equal(again.spectra["H"], db.spectra["H"])
 
 
 def test_problem_excludes_unknown_vs30_and_matches_periods(tmp_path):
-    db = gmselect.GroundMotionDatabase.from_folder(_write_folder(tmp_path), cache=False)
-    comp = gmselect.Component.from_median("H", [0.11, 0.9], [0.3, 0.1], [0.5, 0.6])
-    ts = gmselect.TargetSet((comp,), np.eye(2))
+    db = suitespot.GroundMotionDatabase.from_folder(_write_folder(tmp_path), cache=False)
+    comp = suitespot.Component.from_median("H", [0.11, 0.9], [0.3, 0.1], [0.5, 0.6])
+    ts = suitespot.TargetSet((comp,), np.eye(2))
     with pytest.warns(UserWarning, match="not on the database grid"):   # 0.11 and 0.9 s go to the nearest periods
-        p = gmselect.problem_from_database(db, ts, n_select=2, band_sigma=None)
+        p = suitespot.problem_from_database(db, ts, n_select=2, band_sigma=None)
     assert not p.valid[1]
     assert np.allclose(p.x[:, 0], np.log(db.spectra["H"][:, 0]))
     assert np.allclose(p.x[:, 1], np.log(db.spectra["H"][:, 2]))
 
 
 def test_target_files_build_horizontal_vertical_set():
-    ts = gmselect.TargetSet.from_files(
+    ts = suitespot.TargetSet.from_files(
         EXAMPLE / "Inputs" / "InputSpectra_Horizontal.txt",
         EXAMPLE / "Inputs" / "InputSpectra_Vertical.txt",
     )
@@ -57,22 +57,22 @@ def test_target_files_build_horizontal_vertical_set():
     assert ts.correlation.shape == (42, 42)
     assert np.allclose(np.diag(ts.correlation), 1.0)
     assert ts.coordinate_weights[0] == 1.0 and ts.coordinate_weights[-1] == 10.0
-    h_only = gmselect.TargetSet.from_files(EXAMPLE / "Inputs" / "InputSpectra_Horizontal.txt")
+    h_only = suitespot.TargetSet.from_files(EXAMPLE / "Inputs" / "InputSpectra_Horizontal.txt")
     assert np.allclose(h_only.correlation, correlation_horizontal(h_only.components[0].periods))
 
 
 def test_device_selection():
-    assert gmselect.select_device("cpu").platform == "cpu"
-    assert gmselect.select_device("auto").platform in {"cpu", "gpu"}
+    assert suitespot.select_device("cpu").platform == "cpu"
+    assert suitespot.select_device("auto").platform in {"cpu", "gpu"}
     with pytest.raises(ValueError):
-        gmselect.select_device("tpu-please")
+        suitespot.select_device("tpu-please")
 
 
 def test_selection_table_rows(tmp_path):
-    db = gmselect.GroundMotionDatabase.from_folder(_write_folder(tmp_path), cache=False)
-    res = gmselect.OptimizeResult(records=np.array([0, 2]), log_scales=np.log([1.5, 0.5]), method="x",
+    db = suitespot.GroundMotionDatabase.from_folder(_write_folder(tmp_path), cache=False)
+    res = suitespot.OptimizeResult(records=np.array([0, 2]), log_scales=np.log([1.5, 0.5]), method="x",
                               seconds=0.0, iterations=0, pool_size=2, max_feasible_suite=2)
-    rows = gmselect.selection_table(db, res)
+    rows = suitespot.selection_table(db, res)
     assert rows[0]["record_id"] == "100" and rows[1]["scale_factor"] == pytest.approx(0.5)
-    path = gmselect.write_selection_csv(tmp_path / "out" / "suite.csv", db, res)
+    path = suitespot.write_selection_csv(tmp_path / "out" / "suite.csv", db, res)
     assert path.read_text().splitlines()[0].startswith("slot,record_id")

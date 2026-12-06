@@ -1,13 +1,13 @@
-"""gmselect: GPU-accelerated, constraint-aware selection of ground-motion records
+"""SuiteSpot: GPU-accelerated, constraint-aware selection of ground-motion records
 for multiple target spectra.
 
 Typical use::
 
-    db = gmselect.GroundMotionDatabase.from_folder("NGA-West2")
-    targets = gmselect.TargetSet.from_files("InputSpectra_Horizontal.txt", "InputSpectra_Vertical.txt")
-    problem = gmselect.problem_from_database(db, targets, n_select=50)
-    result = gmselect.optimize(problem, method="anneal")
-    report = gmselect.evaluate(problem, result.records, result.log_scales)
+    db = suitespot.GroundMotionDatabase.from_folder("NGA-West2")
+    targets = suitespot.TargetSet.from_files("InputSpectra_Horizontal.txt", "InputSpectra_Vertical.txt")
+    problem = suitespot.problem_from_database(db, targets, n_select=50)
+    result = suitespot.optimize(problem, method="anneal")
+    report = suitespot.evaluate(problem, result.records, result.log_scales)
 """
 
 from .data import GroundMotionDatabase, read_target_file
