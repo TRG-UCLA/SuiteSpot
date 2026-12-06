@@ -8,11 +8,11 @@ Usage: python benchmarks/repeat_runs.py <tag> [n ...]      (default n: 30 100)
 import os
 import sys
 
-os.environ["GMSELECT_CHUNK"] = sys.argv[1]
+os.environ["SUITESPOT_CHUNK"] = sys.argv[1]
 import jax  # noqa: E402
 
 import run_experiments as rx  # noqa: E402
-from gmselect import build_pool, optimize, problem_from_database  # noqa: E402
+from suitespot import build_pool, optimize, problem_from_database  # noqa: E402
 
 backend = jax.default_backend()
 sizes = [int(a) for a in sys.argv[2:]] or [30, 100]

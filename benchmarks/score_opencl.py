@@ -15,7 +15,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "benchmarks"))
 import run_experiments as rx  # noqa: E402
-from gmselect import build_pool, optimize, problem_from_database  # noqa: E402
+from suitespot import build_pool, optimize, problem_from_database  # noqa: E402
 from run_experiments import evaluate  # noqa: E402  (adds the objective of Shokrabadi et al., squared weights)
 
 cfg, tl, db_old, db, ts = rx.legacy_setup()

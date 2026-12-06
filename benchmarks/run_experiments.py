@@ -31,21 +31,21 @@ sys.path.insert(0, str(ROOT / "legacy"))
 import jax  # noqa: E402
 
 import gmsm2022  # noqa: E402  (frozen 2022 reference, baseline only)
-from gmselect import GroundMotionDatabase  # noqa: E402
-from gmselect.objective import evaluate as _evaluate, objective_terms  # noqa: E402
+from suitespot import GroundMotionDatabase  # noqa: E402
+from suitespot.objective import evaluate as _evaluate, objective_terms  # noqa: E402
 
 
 def evaluate(prob, records, log_scales):
-    """gmselect.evaluate plus the objective with squared weights, which is what the
+    """suitespot.evaluate plus the objective with squared weights, which is what the
     code of Shokrabadi et al. (2022) minimizes (it applies each weight twice)."""
     out = _evaluate(prob, records, log_scales)
     out["legacy_objective"] = objective_terms(prob, records, log_scales, weights=(prob.weight_mean**2, prob.weight_std**2))["objective"]
     return out
-from gmselect.optimizers import build_pool, optimize, optimize_batch  # noqa: E402
-from gmselect.problem import TargetSet, problem_from_database  # noqa: E402
-from gmselect.targets import bssa14_conditional_spectrum, with_conditional_scaling  # noqa: E402
+from suitespot.optimizers import build_pool, optimize, optimize_batch  # noqa: E402
+from suitespot.problem import TargetSet, problem_from_database  # noqa: E402
+from suitespot.targets import bssa14_conditional_spectrum, with_conditional_scaling  # noqa: E402
 
-RESULTS = Path(os.environ.get("GMSELECT_RESULTS", ROOT / "benchmarks" / "results"))
+RESULTS = Path(os.environ.get("SUITESPOT_RESULTS", ROOT / "benchmarks" / "results"))
 RESULTS.mkdir(parents=True, exist_ok=True)
 SEEDS = list(range(10))
 
@@ -54,7 +54,7 @@ def log(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
 
 
-CHUNK = os.environ.get("GMSELECT_CHUNK", "")
+CHUNK = os.environ.get("SUITESPOT_CHUNK", "")
 
 
 class Writer:
@@ -88,8 +88,8 @@ _CACHE: dict = {}
 
 
 def legacy_setup():
-    """Returns (config, targets and database in the layout of Shokrabadi et al. (2022), gmselect database,
-    gmselect targets)."""
+    """Returns (config, targets and database in the layout of Shokrabadi et al. (2022), SuiteSpot database,
+    SuiteSpot targets)."""
     if "legacy" not in _CACHE:
         cfg = gmsm2022.SelectionConfig.from_user_inputs(ROOT / "Example" / "User Inputs - HV.txt")
         tl = gmsm2022.TargetSpectra.from_files(cfg.target_horizontal_path, cfg.target_vertical_path)
@@ -164,13 +164,13 @@ def exp_env():
     info["cpu"] = q("lscpu | grep 'Model name' | sed 's/Model name:\\s*//'")
     info["cpu_cores"] = os.cpu_count()
     info["ram_gb"] = round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1e9, 1)
-    info["git_commit"] = os.environ.get("GMSELECT_COMMIT") or q(f"git -C {ROOT} rev-parse --short HEAD")
+    info["git_commit"] = os.environ.get("SUITESPOT_COMMIT") or q(f"git -C {ROOT} rev-parse --short HEAD")
     info["hostname"] = platform.node()
-    import gmselect
+    import suitespot
 
-    info["gmselect_path"] = str(Path(gmselect.__file__).resolve().parent)   # the copy the runs import
-    if Path(gmselect.__file__).resolve().parent != ROOT / "gmselect":
-        raise RuntimeError(f"gmselect was imported from {info['gmselect_path']}, not from this checkout ({ROOT}).")
+    info["suitespot_path"] = str(Path(suitespot.__file__).resolve().parent)   # the copy the runs import
+    if Path(suitespot.__file__).resolve().parent != ROOT / "suitespot":
+        raise RuntimeError(f"suitespot was imported from {info['suitespot_path']}, not from this checkout ({ROOT}).")
     (RESULTS / "environment.json").write_text(json.dumps(info, indent=2))
     log(info)
 
@@ -307,7 +307,7 @@ def exp_pareto(seeds=range(5), cases=("hv", "cs"), families=("coordinate", "mult
 def replicated_database(db, db_old, factor: int, seed: int = 0):
     """Database enlarged by ``factor``: copies of every record with small
     random spectral perturbations (5 % in log units) and new event ids.
-    Returns the gmselect database and the same records in the layout of Shokrabadi et al. (2022)."""
+    Returns the SuiteSpot database and the same records in the layout of Shokrabadi et al. (2022)."""
     if factor == 1:
         return db, db_old
     rng = np.random.default_rng(seed)
@@ -472,7 +472,7 @@ def exp_hv_strict(ns=(5, 10, 20, 30, 50, 75, 100, 150), seeds=SEEDS):
                     e2 = evaluate(prob, p2.records, p2.log_scales)
                     w.write(dict(n=n, method=tag, seed=s, seconds=p2.seconds, cold_seconds=np.nan, pool=len(pool.records), max_feasible=pool.max_suite, **e2))
         log("hv-strict", n, "done")
-        chunk = os.environ.get("GMSELECT_CHUNK", "all")
+        chunk = os.environ.get("SUITESPOT_CHUNK", "all")
         (RESULTS / f"hv_strict_suites__{chunk}.json").write_text(json.dumps(suites, indent=0))
 
 
@@ -486,7 +486,7 @@ def exp_corr(case="cs", weights=(0.0, 0.3, 1.0, 3.0), ns=None, t_stars=(0.2, 1.0
     import json
 
     import pandas as pd
-    from gmselect.objective import pair_spread_mismatch, scaled_suite
+    from suitespot.objective import pair_spread_mismatch, scaled_suite
 
     spec = dict(NEW_METHODS["anneal-64"])
     w = Writer(f"corr_{case}")

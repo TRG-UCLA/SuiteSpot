@@ -1,5 +1,5 @@
 """Correlation and covariance error of ideal suites: n spectra drawn at random from the target
-distribution itself, scored with the same formulas as gmselect.objective.quality_metrics.
+distribution itself, scored with the same formulas as suitespot.objective.quality_metrics.
 Gives the error that sampling alone produces at each suite size.  The conditional-spectrum targets
 are those computed by CS_Selection (benchmarks/results/matlab).  Coordinates without target spread
 (the conditioning period) are left out, as in quality_metrics.  CPU only, a few seconds.
@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "benchmarks"))
 import run_experiments as rx  # noqa: E402
 from compare_cs_matlab import problem_from_matlab  # noqa: E402
-from gmselect.objective import MIN_TARGET_STD  # noqa: E402
+from suitespot.objective import MIN_TARGET_STD  # noqa: E402
 from scipy.io import loadmat  # noqa: E402
 
 

@@ -1,6 +1,6 @@
 """Rescore benchmarks/results/cs_matlab.csv with the current diagnostics.
 
-The CS_Selection suites are read back from its .mat files.  The gmselect suites of the original run
+The CS_Selection suites are read back from its .mat files.  The SuiteSpot suites of the original run
 were not stored, so they are selected again with the same seeds and settings (one call each, not
 timed), stored in cs_matlab_suites.json, and checked against the stored objective: a suite is
 accepted only if its objective matches the earlier run.  Timing columns are kept as they were.
@@ -19,7 +19,7 @@ from scipy.io import loadmat
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "benchmarks"))
-from gmselect import evaluate, optimize  # noqa: E402
+from suitespot import evaluate, optimize  # noqa: E402
 from compare_cs_matlab import METHODS, problem_from_matlab  # noqa: E402
 from run_experiments import REFERENCE  # noqa: E402
 

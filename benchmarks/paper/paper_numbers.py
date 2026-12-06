@@ -16,7 +16,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-RES = Path(os.environ.get("GMSELECT_RESULTS", ROOT / "benchmarks" / "results"))   # another folder by the variable
+RES = Path(os.environ.get("SUITESPOT_RESULTS", ROOT / "benchmarks" / "results"))   # another folder by the variable
 pd.set_option("display.width", 200)
 
 
@@ -106,7 +106,7 @@ for m in ["coordinate", "anneal-64"]:
              (hm["mean_ks_distance"][m] < hm["mean_ks_distance"][BASE]).sum(), len(hm),
              (hm["mean_abs_skewness"][m] < hm["mean_abs_skewness"][BASE]).sum(), len(hm)))
 
-section("H+V: wall-clock time (median of seeds; each gmselect run the median of three warm calls)")
+section("H+V: wall-clock time (median of seeds; each SuiteSpot run the median of three warm calls)")
 gm = hv[~hv.method.str.startswith("opencl")]
 t = gm.pivot_table(index="n", columns="method", values="seconds", aggfunc="median")
 print(t.round(4).to_string())
@@ -125,7 +125,7 @@ print("OpenCL range by n:", orig.groupby("n_gm").seconds.agg(["min", "max"]).rou
 slope, icept = np.polyfit(orig.n_gm, orig.seconds, 1)
 print(f"straight-line fit {slope:.2f} s per record + {icept:.2f} s; "
       f"max |residual| {np.max(np.abs(orig.seconds - (icept + slope * orig.n_gm))):.1f} s")
-print("Speed-up over the OpenCL code at measured n (OpenCL median / gmselect median):")
+print("Speed-up over the OpenCL code at measured n (OpenCL median / SuiteSpot median):")
 print(pd.DataFrame({m: o / t[m].reindex(o.index) for m in ["greedy", "greedy-default", "coordinate", "multistart-64", "anneal-64"]}).round(0).to_string())
 
 section("Methods: greedy (settings of Shokrabadi et al.: classical start, their grid of scale factors) against their OpenCL notebook")
@@ -180,7 +180,7 @@ if CSM.any():
 print("\nSame runs as the hv rows above at n = 30 (methods files; GPU and CPU):")
 print(mall[(mall.case == "hv") & (mall.n == 30)].pivot_table(index="method", columns="backend", values=["seconds", "objective"], aggfunc="median").reindex(M4).round(4).to_string())
 
-section("CS: gmselect against the original CS_Selection (MATLAB), paired by T*, n, seed")
+section("CS: SuiteSpot against the original CS_Selection (MATLAB), paired by T*, n, seed")
 cs = pd.read_csv(RES / "cs_matlab.csv")
 CSB = "cs-selection-matlab"
 rows = []
@@ -218,7 +218,7 @@ if nw.exists():   # CS_Selection timed again with a no-op progress bar (same sui
 c1 = cs[(cs.t_star == 1.0) & (cs.n == 30) & (cs.method == CSB)]
 print("\nCS_Selection at T* = 1 s, n = 30: median f %.4f, median time %.3f s%s" % (
     c1.objective.median(), c1.seconds.median(), (", without progress bar %.3f s" % nwt.loc[(1.0, 30)]) if nw.exists() else ""))
-if CSM.any():   # the same problem with gmselect on the CPU, the device CS_Selection runs on
+if CSM.any():   # the same problem with SuiteSpot on the CPU, the device CS_Selection runs on
     cpu_cs = mall[CSM & (mall.backend == "cpu")].groupby("method").seconds.median()
     for m in ["greedy-default", "coordinate", "anneal-64"]:
         print("  %s on the CPU: %.4f s; CS_Selection / that: %.1f as distributed%s" % (
@@ -402,7 +402,7 @@ for f in sorted((RES / "matlab").glob("cs_matlab_T*_n10.mat")):
 print(pd.DataFrame(rows).to_string(index=False))
 
 if (RES / "cs_matlab_divn.csv").exists():
-    section("CS on the objective of CS_Selection (standard deviation with divisor n; gmselect minimizes that objective)")
+    section("CS on the objective of CS_Selection (standard deviation with divisor n; SuiteSpot minimizes that objective)")
     dv = pd.read_csv(RES / "cs_matlab_divn.csv")
     base_ = dv[dv.method == CSB].set_index(["t_star", "n", "seed"])
     rows = []
@@ -441,9 +441,9 @@ section("Like-for-like time: greedy with the settings of Shokrabadi et al. over 
 scg = sc[(sc.method == "greedy") & (sc.backend == "gpu") & (sc.factor == 1)].groupby("n").seconds.median()
 for n_ in scg.index:
     if n_ in o.index:
-        print(f"n = {n_}: gmselect greedy {scg[n_]:.4f} s (every valid record a candidate), notebook {o[n_]:.1f} s, ratio {o[n_] / scg[n_]:.0f}")
+        print(f"n = {n_}: SuiteSpot greedy {scg[n_]:.4f} s (every valid record a candidate), notebook {o[n_]:.1f} s, ratio {o[n_] / scg[n_]:.0f}")
 
-section("H+V and CS without pairing: every run of gmselect against every run of the original code")
+section("H+V and CS without pairing: every run of SuiteSpot against every run of the original code")
 for m in ["anneal-64", "coordinate"]:
     tot = win = 0
     for n_ in sorted(hv[FEAS].n.unique()):

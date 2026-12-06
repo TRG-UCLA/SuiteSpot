@@ -9,3 +9,5 @@ dist/
 Example/NGA-West2/
 Example/Outputs/
 benchmarks/paper/figures/
+# Downloaded databases (NGA-West2 duration, CAV, inelastic response, CS_Selection): never committed
+benchmarks/external/

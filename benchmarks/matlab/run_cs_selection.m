@@ -8,7 +8,7 @@ function run_cs_selection(csDir, outDir, tStars, nGMs, seeds, noWaitbar)
 % MAIN does after the selection, are not run.  None of the CS_Selection files is changed.
 %
 % For every (T*, n) one file  <outDir>/cs_matlab_T<T*>_n<n>.mat  holds the candidate spectra and
-% target computed by CS_Selection (so that gmselect can be run on exactly the same problem) and,
+% target computed by CS_Selection (so that SuiteSpot can be run on exactly the same problem) and,
 % for every seed, the selected records, their scale factors and the wall-clock times.
 %
 % With noWaitbar = true, a no-op waitbar (benchmarks/matlab/no_waitbar) is put ahead of MATLAB's on the

@@ -123,7 +123,7 @@ n
 coordinate against their suites, by n: covariance error differs by at most 0.007, correlation error by at most 0.024; KS distance lower at 5 of 5 sizes, skewness lower at 5 of 5
 anneal-64 against their suites, by n: covariance error differs by at most 0.007, correlation error by at most 0.017; KS distance lower at 5 of 5 sizes, skewness lower at 5 of 5
 
-## H+V: wall-clock time (median of seeds; each gmselect run the median of three warm calls)
+## H+V: wall-clock time (median of seeds; each SuiteSpot run the median of three warm calls)
 
 method  anneal-64  coordinate  greedy  greedy-default  multistart-64  reference
 n                                                                              
@@ -161,7 +161,7 @@ OpenCL (original code) runs: {5: 10, 10: 10, 20: 10, 30: 10, 50: 5, 150: 1}
 OpenCL median seconds: {5: 130.4, 10: 257.6, 20: 513.9, 30: 768.8, 50: 1289.9, 150: 3924.9}  per record: {5: 26.08, 10: 25.76, 20: 25.7, 30: 25.63, 50: 25.8, 150: 26.17}
 OpenCL range by n: {5: {'min': 129.5, 'max': 130.9}, 10: {'min': 256.0, 'max': 258.3}, 20: {'min': 509.2, 'max': 518.0}, 30: {'min': 763.7, 'max': 771.2}, 50: {'min': 1284.5, 'max': 1293.2}, 150: {'min': 3924.9, 'max': 3924.9}}
 straight-line fit 26.05 s per record + -6.34 s; max |residual| 23.2 s
-Speed-up over the OpenCL code at measured n (OpenCL median / gmselect median):
+Speed-up over the OpenCL code at measured n (OpenCL median / SuiteSpot median):
         greedy  greedy-default  coordinate  multistart-64  anneal-64
 n_gm                                                                
 5      10069.0         19150.0     10624.0         2473.0     1693.0
@@ -286,7 +286,7 @@ greedy-default    0.3225  0.3224   0.1144  0.0161
 coordinate        0.2599  0.2284   0.2541  0.0350
 anneal-64         0.1616  0.1616  19.9517  0.4694
 
-## CS: gmselect against the original CS_Selection (MATLAB), paired by T*, n, seed
+## CS: SuiteSpot against the original CS_Selection (MATLAB), paired by T*, n, seed
 
     method  median_red    q25    q75  share_better  worst_pair_red  best_pair_red  pairs  time_ratio_median  time_ratio_cell_min  time_ratio_cell_max
 coordinate      29.289 15.189 39.508         0.892         -54.416         64.485    120              0.038                0.031                0.047
@@ -782,7 +782,7 @@ n
     1.0      1225           31                    368                       30    435
     3.0      1225           31                    365                       30    435
 
-## CS on the objective of CS_Selection (standard deviation with divisor n; gmselect minimizes that objective)
+## CS on the objective of CS_Selection (standard deviation with divisor n; SuiteSpot minimizes that objective)
 
         method  median_red     q25    q75  min_red  max_red  lower  pairs  median_seconds  median_red_eq1
 greedy-default       1.844 -14.955 16.601  -64.480   44.727     64    120           0.004           1.448
@@ -810,10 +810,10 @@ anneal-64-corr1 suites of the Eq. (1) runs, scored on the objective of CS_Select
 
 ## Like-for-like time: greedy with the settings of Shokrabadi et al. over every valid record (band off), against their notebook
 
-n = 10: gmselect greedy 0.0356 s (every valid record a candidate), notebook 257.6 s, ratio 7236
-n = 30: gmselect greedy 0.0685 s (every valid record a candidate), notebook 768.8 s, ratio 11224
+n = 10: SuiteSpot greedy 0.0356 s (every valid record a candidate), notebook 257.6 s, ratio 7236
+n = 30: SuiteSpot greedy 0.0685 s (every valid record a candidate), notebook 768.8 s, ratio 11224
 
-## H+V and CS without pairing: every run of gmselect against every run of the original code
+## H+V and CS without pairing: every run of SuiteSpot against every run of the original code
 
 H+V anneal-64: lower in 450 of 450 combinations
 CS (Eq. (1)) anneal-64: lower in 1200 of 1200 combinations

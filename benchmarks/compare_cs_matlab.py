@@ -1,13 +1,13 @@
 """Conditional-spectrum comparison with the original CS_Selection code (MATLAB).
 
 Reads the files written by benchmarks/matlab/run_cs_selection.m, builds the identical problem in
-gmselect (the candidate spectra and target computed by CS_Selection itself), runs gmselect on it
+SuiteSpot (the candidate spectra and target computed by CS_Selection itself), runs SuiteSpot on it
 with the same seeds, and scores every suite with the same double-precision objective and
 diagnostics.  Writes benchmarks/results/cs_matlab.csv.
 
 Usage: python benchmarks/compare_cs_matlab.py [results/matlab folder]
-       python benchmarks/compare_cs_matlab.py --divisor-n [folder]   (gmselect on the objective of CS_Selection;
-       writes cs_matlab_divn.csv to $GMSELECT_RESULTS, default benchmarks/results)"""
+       python benchmarks/compare_cs_matlab.py --divisor-n [folder]   (SuiteSpot on the objective of CS_Selection;
+       writes cs_matlab_divn.csv to $SUITESPOT_RESULTS, default benchmarks/results)"""
 from __future__ import annotations
 
 import json
@@ -22,16 +22,16 @@ from scipy.io import loadmat
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "benchmarks"))
-import gmselect  # noqa: E402
-from gmselect import Component, GroundMotionDatabase, TargetSet, evaluate, optimize, problem_from_database  # noqa: E402
-from gmselect.targets import with_conditional_scaling  # noqa: E402
+import suitespot  # noqa: E402
+from suitespot import Component, GroundMotionDatabase, TargetSet, evaluate, optimize, problem_from_database  # noqa: E402
+from suitespot.targets import with_conditional_scaling  # noqa: E402
 from run_experiments import NEW_METHODS, REFERENCE, timed  # noqa: E402
 
 METHODS = {name: NEW_METHODS[name] for name in ("anneal-64", "coordinate", "greedy", "greedy-default")}
 
 
-def problem_from_matlab(m: dict, divisor: str = "n-1") -> tuple[gmselect.SelectionProblem, int]:
-    """The CS_Selection problem in gmselect: its candidates, target and constraints
+def problem_from_matlab(m: dict, divisor: str = "n-1") -> tuple[suitespot.SelectionProblem, int]:
+    """The CS_Selection problem in SuiteSpot: its candidates, target and constraints
     (conditional scaling at T*, scale factor at most 5, no band, no event cap).
 
     ``divisor="n-1"``: the objective of Eq. (1) (sample standard deviation with divisor n - 1).
@@ -75,7 +75,7 @@ def cs_selection_error(m: dict, records, scales) -> float:
 
 
 def main_divisor_n(folder: Path, out_dir: Path) -> None:
-    """gmselect on CS_Selection's own objective (divisor n), against CS_Selection; every suite scored with
+    """SuiteSpot on CS_Selection's own objective (divisor n), against CS_Selection; every suite scored with
     both objectives.  Writes cs_matlab_divn.csv and the suites to cs_matlab_divn_suites.json (records are rows
     of sample_big, as in the files of run_cs_selection.m minus one)."""
     rows, suites = [], []
@@ -155,7 +155,7 @@ if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if a != "--divisor-n"]
     folder = Path(args[0]) if args else ROOT / "benchmarks" / "results" / "matlab"
     if "--divisor-n" in sys.argv:
-        out_dir = Path(os.environ.get("GMSELECT_RESULTS", ROOT / "benchmarks" / "results"))
+        out_dir = Path(os.environ.get("SUITESPOT_RESULTS", ROOT / "benchmarks" / "results"))
         main_divisor_n(folder, out_dir)
     else:
         main(folder)

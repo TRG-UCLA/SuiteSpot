@@ -17,7 +17,7 @@ sys.path.insert(0, str(HERE))
 import paper_style as ps  # noqa: E402
 
 ROOT = HERE.parents[1]
-RES = Path(os.environ.get("GMSELECT_RESULTS", ROOT / "benchmarks" / "results"))   # another folder by the variable
+RES = Path(os.environ.get("SUITESPOT_RESULTS", ROOT / "benchmarks" / "results"))   # another folder by the variable
 OUT = HERE / "figures"
 OUT.mkdir(exist_ok=True)
 
@@ -111,9 +111,9 @@ GREEDY = "greedy"  # the greedy rule with their settings (classical start, their
 
 
 def hv_with_original():
-    """gmselect runs plus the suites of Shokrabadi et al. (2022), every one from a run of their OpenCL
+    """SuiteSpot runs plus the suites of Shokrabadi et al. (2022), every one from a run of their OpenCL
     notebook (hv_opencl.csv: ten seeds for n = 5 to 30, five at n = 50, one at n = 150), scored with
-    gmselect's objective; "opencl+CD-grid" is CD started from their suite, scored with their
+    SuiteSpot's objective; "opencl+CD-grid" is CD started from their suite, scored with their
     objective (legacy_objective)."""
     hv = load("hv_quality")
     hv = hv[~hv.method.str.startswith("legacy")]
@@ -164,7 +164,7 @@ def fig_quality_hv():
 
 
 def fig_cs():
-    df = pd.read_csv(RES / "cs_matlab.csv")   # the original CS_Selection code and gmselect on its problems
+    df = pd.read_csv(RES / "cs_matlab.csv")   # the original CS_Selection code and SuiteSpot on its problems
     bl = "cs-selection-matlab"
     ps.apply()
     tstars = sorted(df.t_star.unique())
@@ -234,7 +234,7 @@ def fig_runtime():
     ocl = pd.DataFrame([r for r in ocl if r.get("status") == "ok"])
     ps.apply()
     fig, axes = ps.figure("full", aspect=0.50, ncols=2)
-    # (a) the OpenCL notebook of Shokrabadi et al. and gmselect against suite size, H+V problem
+    # (a) the OpenCL notebook of Shokrabadi et al. and SuiteSpot against suite size, H+V problem
     ax = axes[0]
     o = ocl[~ocl.device.str.contains("fallback")]
     g = o.groupby("n_gm").seconds.median()
@@ -248,7 +248,7 @@ def fig_runtime():
     ax.set_xlabel("Suite size $n$ (records)")
     ax.set_ylabel("Wall-clock time (s)")
     ax.grid(True, which="major", axis="y")
-    # (b) gmselect against database size (replicated NGA-West2, band off), n = 30
+    # (b) SuiteSpot against database size (replicated NGA-West2, band off), n = 30
     ax = axes[1]
     sc = pd.concat([pd.read_csv(f) for f in sorted(RES.glob("scaling_*.csv"))], ignore_index=True)
     sc = sc[(sc.n == 30) & sc.method.isin(["coordinate", "greedy"])]

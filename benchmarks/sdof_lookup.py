@@ -21,9 +21,9 @@ Inputs (not in the repository):
     (https://nhr3-public.s3.us-east-2.amazonaws.com/inelastic-spectra-database/constantstrength-mu/, files of
     2024-08-19; checksums in benchmarks/external/inelastic/SHA256SUMS)
   benchmarks/external/CS_Selection/Databases/NGA_W2_meta_data.mat (record numbers of CS_Selection's rows)
-  $GMSELECT_RESULTS (default benchmarks/results): matlab/cs_matlab_T*_n*.mat, corr_suites__*.json,
+  $SUITESPOT_RESULTS (default benchmarks/results): matlab/cs_matlab_T*_n*.mat, corr_suites__*.json,
     opencl/opencl_runs.json; $SDOF_DIVN (default: the results folder): cs_matlab_divn_suites.json
-Writes sdof__cs.csv, sdof__hv.csv and sdof_target.csv to $SDOF_OUT (default $GMSELECT_RESULTS).
+Writes sdof__cs.csv, sdof__hv.csv and sdof_target.csv to $SDOF_OUT (default $SUITESPOT_RESULTS).
 
 Usage: JAX_PLATFORMS=cpu python benchmarks/sdof_lookup.py
 """
@@ -42,7 +42,7 @@ from scipy.io import loadmat
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "benchmarks"))
-RES = Path(os.environ.get("GMSELECT_RESULTS", ROOT / "benchmarks" / "results"))
+RES = Path(os.environ.get("SUITESPOT_RESULTS", ROOT / "benchmarks" / "results"))
 DIVN = Path(os.environ.get("SDOF_DIVN", RES))
 OUT = Path(os.environ.get("SDOF_OUT", RES))
 INEL = ROOT / "benchmarks" / "external" / "inelastic"
@@ -183,7 +183,7 @@ def run_cs(ducts, rng):
 
 def run_hv(ducts, rng):
     import run_experiments as rx
-    from gmselect import build_pool, problem_from_database
+    from suitespot import build_pool, problem_from_database
 
     _, _, _, db, ts = rx.legacy_setup()
     comp = ts.components[0]

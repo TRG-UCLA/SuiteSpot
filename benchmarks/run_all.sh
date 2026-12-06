@@ -5,12 +5,12 @@
 #   [GPU=<index>] bash benchmarks/run_all.sh [stage ...]
 #
 # Stages, in this order (default: all of them):
-#   gmselect  H+V, CS, quality against time, batches, scaling (GPU and CPU), ablation, feasibility,
+#   suitespot H+V, CS, quality against time, batches, scaling (GPU and CPU), ablation, feasibility,
 #             strict mode of legacy/gmsm2022 (cross-check only), method comparison on H+V (GPU and CPU)
 #             with first-call times without the compile cache
 #   matlab    CS_Selection as distributed and with a no-op progress bar (needs MATLAB and
 #             benchmarks/external/CS_Selection)
-#   cs        gmselect on the CS_Selection problems, correlation term, method comparison on the
+#   cs        SuiteSpot on the CS_Selection problems, correlation term, method comparison on the
 #             CS_Selection problem (needs the matlab stage)
 #   opencl    the OpenCL notebook of Shokrabadi et al. (2022) for every (suite size, seed): hours;
 #             needs pyopencl
@@ -56,7 +56,7 @@ run_chunk () {   # $1 = chunk spec of run_experiments.py, $2 = extra arguments o
   if grep -q "end $spec\$" "$LOGS/$tag.log" 2>/dev/null; then echo "$(date +%T) skip $spec (done)"; return 0; fi
   for attempt in 1 2 3 4 5; do
     guard "$tag" start
-    if env ${2:-} GMSELECT_CHUNK="$tag" $PY -W ignore::RuntimeWarning benchmarks/run_experiments.py "$spec" >> "$LOGS/$tag.log" 2>&1; then
+    if env ${2:-} SUITESPOT_CHUNK="$tag" $PY -W ignore::RuntimeWarning benchmarks/run_experiments.py "$spec" >> "$LOGS/$tag.log" 2>&1; then
       guard "$tag" end; sync; echo "$(date +%T) ok   $spec"; return 0
     fi
     guard "$tag" end; echo "$(date +%T) FAIL $spec (attempt $attempt)"
@@ -76,7 +76,7 @@ CORETEMP=$(grep -l coretemp /sys/class/hwmon/hwmon*/name 2>/dev/null | head -1 |
 SMI_PID=$!
 trap 'kill $SMI_PID 2>/dev/null' EXIT
 
-stage_gmselect () {
+stage_suitespot () {
   run_chunk env
   for n in 5 10 20 30 50 75 100 150; do run_chunk "hv:$n"; done
   for t in 0.2 1.0 3.0; do run_chunk "cs:$t:10:20:30:40"; done
@@ -161,10 +161,10 @@ stage_largecpu () {   # the same on the CPU, where it finishes in minutes: the g
   run_chunk "memory:1:anneal:0" "$nc"
 }
 
-[ $# -eq 0 ] && set -- gmselect matlab cs opencl post large
+[ $# -eq 0 ] && set -- suitespot matlab cs opencl post large
 for stage in "$@"; do
   case "$stage" in
-    gmselect|matlab|cs|opencl|post|large|largecpu|repeat) echo "$(date +%T) stage $stage"; "stage_$stage";;
+    suitespot|matlab|cs|opencl|post|large|largecpu|repeat) echo "$(date +%T) stage $stage"; "stage_$stage";;
     *) echo "$(date +%T) chunk $stage"; run_chunk "$stage";;   # a single chunk spec, e.g. hv:30
   esac
 done
