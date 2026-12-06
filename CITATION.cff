@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
-title: "gmselect: GPU-accelerated, constraint-aware ground-motion selection for multiple target spectra"
+title: "SuiteSpot: GPU-accelerated, constraint-aware ground-motion selection for multiple target spectra"
 type: software
 authors:
   - family-names: Askari
@@ -8,7 +8,7 @@ authors:
     affiliation: "Department of Civil and Environmental Engineering, University of California, Los Angeles"
 version: 1.0.0
 license: BSD-3-Clause
-repository-code: "https://github.com/mhmdaskari/gmselect"
+repository-code: "https://github.com/TRG-UCLA/SuiteSpot"
 keywords:
   - ground motion selection
   - earthquake engineering
