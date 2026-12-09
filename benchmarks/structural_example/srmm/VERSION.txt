@@ -1,0 +1,2 @@
+SR-ModelMaker, made by E. Taciroglu (BSD 3-Clause).
+Copied unchanged from https://github.com/TRG-UCLA/SR-ModelMaker at commit 6764385a1142c51d585d4c1b010ffc0c00823131 (in development, not yet released).

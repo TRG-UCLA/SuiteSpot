@@ -1,0 +1,34 @@
+% Draft of the structural example. The first two paragraphs do not depend on the results.
+% The numbers of the last paragraph come from out/summary.md once the records have been analyzed.
+\subsection{Response of a multistory building}\label{sec:building}
+
+The oscillators of \cref{sec:sdof} have one mode and their response is read from a database. As a structural
+example with several modes, the suites of the CS problem conditioned at $T^*=\SI{1}{\second}$ were applied to a
+nonlinear model of a building by response-history analysis. The model is a shear building of eight stories
+with equal floor masses and story stiffnesses and a first period equal to $T^*$ (the next two periods are 0.34
+and \SI{0.21}{\second}). Each story resists in shear through a bilinear spring with 2\% kinematic hardening,
+and damping is of the Rayleigh type, 5\% at the first and third modes, as for the oscillators of
+\cref{sec:sdof}. The base shear at first yield is the weight times the target median Sa($T^*$) divided by
+$R=2$, 4 or 8, and the story strengths follow the story shears of a lateral load proportional to mass times
+height, so that all stories yield together under that load. The model was analyzed with
+OpenSeesPy~\cite{zhu2018openseespy} by Newmark's average-acceleration method with steps of at most
+\SI{0.005}{\second}, continued in free vibration until the building was at rest.
+
+% Adjust the count below to what was analyzed: 251 candidates appear in a stored suite, 368 is the whole list.
+% State where the time series came from (NGA-West2; any from the 2005 database) and the result of the check of
+% their spectra against the database (out/record_check_Tstar1s.csv).
+In a CS problem a candidate has one scale factor, whatever suite it is in, so each of the 251 candidates that
+appear in a stored suite was analyzed once per strength, with each of its two horizontal components applied
+separately; the response of a record is the geometric mean of the two. For every stored suite of CS\_Selection and of SuiteSpot (the default
+search on both objectives, CD and the correlation term) we report the median and the dispersion (the standard
+deviation of the logarithm) of the peak story drift ratio, the largest over the stories, and of the peak roof
+acceleration.
+
+% RESULTS: to be written from out/summary.md, out/table_structure.tex and out/fig_structure.pdf.
+% Sentences to fill, in the pattern of \cref{sec:sdof}:
+%   - ratio of each suite's median to that of the CS_Selection suite of the same size and seed (range, median);
+%   - dispersions of the two responses, by method;
+%   - seed-to-seed standard deviation of the log median, SuiteSpot against CS_Selection;
+%   - whether the correlation term changes the dispersion of the roof acceleration, which depends on the
+%     higher modes;
+%   - failed analyses, if any, and the share of each suite that was analyzed.

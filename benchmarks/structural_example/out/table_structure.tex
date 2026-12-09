@@ -1,0 +1,14 @@
+% Written by 3_summarize.py; do not edit.
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+ & & \multicolumn{3}{c}{Peak story drift ratio} & \multicolumn{3}{c}{Peak roof acceleration} \\
+\cmidrule(lr){3-5}\cmidrule(l){6-8}
+$T^*$ (s) & Selection & median (\%) & dispersion & ratio & median (g) & dispersion & ratio \\
+\midrule
+1 & CS\_Selection & 2.46 & 0.36 & -- & 0.66 & 0.04 & -- \\
+1 & Annealed Gibbs sampling (default) & 2.43 & 0.35 & 0.86--1.12 & 0.66 & 0.03 & 0.99--1.01 \\
+1 & Annealed Gibbs sampling, correlation term & 2.45 & 0.34 & 0.90--1.14 & 0.66 & 0.04 & 0.99--1.01 \\
+1 & Annealed Gibbs sampling, objective of CS\_Selection & 2.45 & 0.35 & 0.87--1.12 & 0.66 & 0.03 & 0.99--1.01 \\
+1 & Coordinate descent, objective of CS\_Selection & 2.42 & 0.32 & 0.85--1.07 & 0.66 & 0.03 & 0.99--1.01 \\
+\bottomrule
+\end{tabular}

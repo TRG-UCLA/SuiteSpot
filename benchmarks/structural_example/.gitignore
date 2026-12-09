@@ -1,0 +1,11 @@
+# Never commit ground-motion files: PEER does not allow them to be redistributed.
+runs/
+unzipped/
+selftest_work/
+__pycache__/
+*.AT2
+*.at2
+*.VT2
+*.DT2
+*.zip
+*.rar

@@ -1,0 +1,14 @@
+Records still to be obtained for the conditional-spectrum problem at T* = 1 s.
+Each line is one search at ngawest2.berkeley.edu (at most 100 records): paste it into the box for record sequence numbers.
+
+NEEDED: in a stored suite and not found (number of records: 1)
+4781
+
+TO REPLACE: found, in a stored suite, but the spectrum of the files differs from the database by more than 5% (number of records: 0)
+(none)
+
+TO LOOK AT BY HAND: found, in a stored suite, but the files could not be read or compared; see record_check_Tstar1s.csv (number of records: 0)
+(none)
+
+OPTIONAL: other candidates not found; they only add to the reference fit of step 3 (number of records: 6)
+4744,4787,4798,4800,4816,4820
