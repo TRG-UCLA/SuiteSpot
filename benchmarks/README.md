@@ -34,8 +34,9 @@ This branch holds the scripts and the results of the benchmarks reported in the 
 | `environment.json` | Software and hardware of the runs |
 
 `cs_selection_runs.json` holds the selections, scale factors, target and run times of CS_Selection, taken from the
-`.mat` files that `matlab/run_cs_selection.m` writes; `opencl/opencl_runs.json` holds the selections of the code of
-Shokrabadi et al. Record numbers are the RSN of the NGA-West2 flatfile.
+`.mat` files that `matlab/run_cs_selection.m` writes. Its `rec_id` holds 1-based positions in the screened candidate
+list of CS_Selection, not RSNs, with one column per seed. `opencl/opencl_runs.json` holds the selections of the code of
+Shokrabadi et al., whose record numbers are the RSN of the NGA-West2 flatfile.
 
 ## What is not here
 

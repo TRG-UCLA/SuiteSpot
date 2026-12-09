@@ -42531,5 +42531,5 @@
    "target_seconds": 0.014096
   }
  ],
- "note": "rec_id: record numbers (RSN) of the NGA-West2 flatfile, one row per seed; scale_fac: their scale factors; mean_req, stdevs, cov_req: the target computed by CS_Selection (log Sa); seconds: time of each seed's selection. matlab: CS_Selection as distributed; matlab_nowaitbar: with a no-op progress bar."
+ "note": "rec_id: 1-based positions of the records in the screened candidate list of CS_Selection (not RSNs), n rows and one column per seed; scale_fac: their scale factors, laid out the same way; mean_req, stdevs, cov_req: the target computed by CS_Selection (log Sa); seconds: time of each seed's selection. matlab: CS_Selection as distributed; matlab_nowaitbar: with a no-op progress bar."
 }
