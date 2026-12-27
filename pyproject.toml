@@ -10,7 +10,8 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
 authors = [
-  { name = "Mohammad Askari" }
+  { name = "Mohammad Askari" },
+  { name = "Ertugrul Taciroglu" }
 ]
 keywords = [
   "ground motion selection", "earthquake engineering", "response spectrum", "conditional spectrum",
