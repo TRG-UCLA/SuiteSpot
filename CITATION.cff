@@ -6,6 +6,9 @@ authors:
   - family-names: Askari
     given-names: Mohammad
     affiliation: "Department of Civil and Environmental Engineering, University of California, Los Angeles"
+  - family-names: Taciroglu
+    given-names: Ertugrul
+    affiliation: "Department of Civil and Environmental Engineering, University of California, Los Angeles"
 version: 1.0.0
 license: BSD-3-Clause
 repository-code: "https://github.com/TRG-UCLA/SuiteSpot"
