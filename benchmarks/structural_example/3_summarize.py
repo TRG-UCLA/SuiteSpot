@@ -9,7 +9,8 @@ Writes, into --out:
     summary_by_method.csv  each method across seeds: medians, ratios to CS_Selection, seed-to-seed spread
     summary.md             the same numbers in sentences, for drafting the text
     table_structure.tex    a LaTeX table (R = 4)
-    fig_structure.pdf/png  a figure (R = 4) in the style of the paper
+    fig_structure.pdf/png  a figure (R = 4) in the style of the paper; fig_structure_a, _b, _c and _legend are
+                           its panels and legend as separate files (the paper labels them in LaTeX)
 
 Response of a record: the geometric mean of its two horizontal components, each analyzed separately.
 Median of a suite: the exponential of the mean of the log responses; dispersion: their standard deviation.
@@ -242,7 +243,7 @@ def make_figure(out: Path, stats: list[dict], table: dict, suites: list[dict], c
     style = {"cs_selection": "--", "anneal": "-.", "anneal_corr1": "-"}
     fig, axes = ps.figure("full", aspect=0.40, ncols=3)
     sizes = sorted({s["n"] for s in stats if s["case"] == case and s["R"] == MAIN_R})
-    for ax, field, ylabel in ((axes[0], "median", "Median peak story drift ratio (%)"), (axes[1], "dispersion", "Dispersion of drift ratio")):
+    for ax, field, ylabel in ((axes[0], "median", "Median peak story\ndrift ratio (%)"), (axes[1], "dispersion", "Dispersion of\ndrift ratio")):
         for m in shown:
             q = []
             for n in sizes:
@@ -266,13 +267,12 @@ def make_figure(out: Path, stats: list[dict], table: dict, suites: list[dict], c
         if profiles:
             med = np.median(np.array(profiles), axis=0)
             ax.plot(med, np.arange(1, len(med) + 1), color=color[m], marker=marker[m], linestyle=style[m])
-    ax.set_xlabel("Peak story drift ratio (%)"); ax.set_ylabel("Story")
+    ax.set_xlabel("Peak story\ndrift ratio (%)"); ax.set_ylabel("Story")
     ax.text(0.97, 0.95, f"$n={n_profile}$", transform=ax.transAxes, ha="right", va="top", fontsize=ps.PAPER["small_pt"])
     ax.set_yticks(range(1, len(next(iter(rows.values()))[1]["story_drifts"]) + 1))
-    ps.panel_labels(axes)
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="outside lower center", ncols=3)
-    ps.save(fig, out / "fig_structure")
+    fig.legend(handles, labels, loc="outside lower center", ncols=2)
+    ps.save_panels(fig, axes, out / "fig_structure")
 
 
 if __name__ == "__main__":
