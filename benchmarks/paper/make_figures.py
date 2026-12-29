@@ -1,6 +1,7 @@
 """Figures from the result files (benchmarks/results/*.csv), written to benchmarks/paper/figures.  Usage: python make_figures.py [names...]
 
-Every figure is drawn at its printed width with the shared paper_style."""
+Every figure is drawn at its printed width with the shared paper_style. A figure with several panels is written
+as one file per panel (fig_x_a, fig_x_b, ...) and fig_x_legend, which the paper labels in LaTeX, and as fig_x whole."""
 from __future__ import annotations
 
 import json
@@ -156,11 +157,10 @@ def fig_quality_hv():
     ax.axhline(0, color=ps.MUTED, lw=0.6)
     logn_axis(ax, ticks=(5, 10, 20, 30, 50))
     ax.set_xlabel("Suite size $n$ (records)")
-    ax.set_ylabel("Reduction of $f$ from Shokrabadi et al. (%)")
+    ax.set_ylabel("Reduction of $f$ from\nShokrabadi et al. (%)")
     ax.grid(True, axis="y")
-    ps.panel_labels(axes)
     legend_below(fig, axes, ncol=2, order=[LABELS[m] for m in [BASE, GREEDY, "opencl+CD-grid", "coordinate", "reference", "anneal-64"]])
-    ps.save(fig, OUT / "fig_quality_hv")
+    ps.save_panels(fig, axes, OUT / "fig_quality_hv")
 
 
 def fig_cs():
@@ -187,9 +187,8 @@ def fig_cs():
         ax.set_xticks([10, 20, 30, 40])
         ax.grid(True, axis="y")
     np.atleast_1d(axes)[0].set_ylabel("$f$ relative to CS_Selection")
-    ps.panel_labels(np.atleast_1d(axes))
     legend_below(fig, axes, ncol=2, order=[LABELS[m] for m in [bl, "coordinate", "anneal-64", "reference"]])
-    ps.save(fig, OUT / "fig_cs")
+    ps.save_panels(fig, axes, OUT / "fig_cs")
 
 
 def fig_pareto():
@@ -223,9 +222,8 @@ def fig_pareto():
         ax.grid(True, which="major")
     for ax in axes:
         ax.set_ylabel("Objective $f$ (median over seeds)")
-    ps.panel_labels(axes)
     legend_below(fig, axes, ncol=3)
-    ps.save(fig, OUT / "fig_pareto")
+    ps.save_panels(fig, axes, OUT / "fig_pareto")
 
 
 def fig_runtime():
@@ -269,9 +267,8 @@ def fig_runtime():
     ax.set_xlabel("Records in the database $N$")
     ax.set_ylabel("Wall-clock time (s), $n=30$")
     ax.grid(True, which="major", axis="y")
-    ps.panel_labels(axes)
     legend_below(fig, axes, ncol=2, order=[LABELS[m] for m in ["opencl", "coordinate", GREEDY, "anneal-64"]])
-    ps.save(fig, OUT / "fig_runtime")
+    ps.save_panels(fig, axes, OUT / "fig_runtime")
 
 
 def fig_batch():
@@ -348,8 +345,7 @@ def fig_stripes():
     ax.set_ylabel("Objective $f$")
     ax.grid(True, which="major")
     ax.legend(loc="upper right", fontsize=ps.PAPER["small_pt"], title="Site class", ncol=2)
-    ps.panel_labels(axes)
-    ps.save(fig, OUT / "fig_stripes")
+    ps.save_panels(fig, axes, OUT / "fig_stripes")
 
 
 def fig_devices():
@@ -424,16 +420,15 @@ def fig_corr():
         ax.plot([base.corr_rel.median()], [1.0], marker="*", ms=8, color=style_for(key)["color"], linestyle="none",
                 label=LABELS[key])
         ax.axvline(1.0, color=ps.MUTED, lw=0.8, ls=":", label="Random samples from the target")
-        ax.set_xlabel("Correlation error / that of random samples")
+        ax.set_xlabel("Correlation error /\nthat of random samples")
         ax.set_ylabel("$f$ relative to the original code")
         ax.set_title(title, loc="center")
         ax.set_ylim(0, 1.1)
         ax.margins(x=0.08)
         ax.grid(True)
-    ps.panel_labels(axes)
     legend_below(fig, axes, ncol=2, order=["Annealed Gibbs sampling (labels: correlation weight)", LABELS["cs-selection-matlab"],
                                            LABELS[BASE], "Random samples from the target"])
-    ps.save(fig, OUT / "fig_corr")
+    ps.save_panels(fig, axes, OUT / "fig_corr")
 
 
 FIGS = {"quality_hv": fig_quality_hv, "cs": fig_cs, "pareto": fig_pareto, "runtime": fig_runtime, "batch": fig_batch, "corr": fig_corr,

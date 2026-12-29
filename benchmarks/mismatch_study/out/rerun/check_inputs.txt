@@ -1,0 +1,15 @@
+candidates in the problem: 368 | with responses: 361 | periods: 31 | T* index (sigma = 0): 15 | scale factors 0.60 to 4.99
+ln drift, mean and sd over the candidates, R = 2, 4, 8: [-3.697 -3.466 -3.263] [0.27  0.405 0.446]
+stored suites at T* = 1 s: 200 | largest difference from suite_stats.csv: 1.0e-06
+  n = 10: median mismatch (Eq. 1) cs_selection 0.1676, anneal 0.0774, coordinate_divn 0.1872
+  n = 20: median mismatch (Eq. 1) cs_selection 0.0622, anneal 0.0268, coordinate_divn 0.0574
+  n = 30: median mismatch (Eq. 1) cs_selection 0.0463, anneal 0.0196, coordinate_divn 0.0371
+  n = 40: median mismatch (Eq. 1) cs_selection 0.0346, anneal 0.0171, coordinate_divn 0.0272
+pool: 361 | max feasible suite: 361
+  random      first   0.00 s, next  0.000 s | mismatch 4.6500 (package 4.6500) | median drift R=4 3.40% | dispersion 0.42 | distinct True
+  matched     first   0.00 s, next  0.004 s | mismatch 0.6709 (package 0.6709) | median drift R=4 2.32% | dispersion 0.34 | distinct True
+  greedy      first   0.40 s, next  0.007 s | mismatch 0.0551 (package 0.0551) | median drift R=4 2.52% | dispersion 0.37 | distinct True
+  coordinate  first   0.17 s, next  0.005 s | mismatch 0.0440 (package 0.0440) | median drift R=4 2.39% | dispersion 0.30 | distinct True
+  anneal      first   1.80 s, next  0.237 s | mismatch 0.0289 (package 0.0289) | median drift R=4 2.46% | dispersion 0.36 | distinct True
+  half pools, coordinate: first set 0.22 s, another set of the same size 0.004 s
+  half pools, anneal: first set 1.64 s, another set of the same size 0.216 s

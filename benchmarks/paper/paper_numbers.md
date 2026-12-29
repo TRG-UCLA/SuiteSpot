@@ -1041,3 +1041,56 @@ cases where another run is lower: 5 of 20
 smallest pool of a target set at or below 0.2: 202
 pools below 202: 9 target sets, 9 above 0.2
 pools 202 to 343: 27 target sets, 5 above 0.2, 22 at or below
+
+## Building example (Section 5.6): records
+
+candidates 368, with time series 361; in a stored suite 251, of them with time series 250
+files: {'NGA-West2': 197, '2005 database': 164} | missing RSN: [4744, 4781, 4787, 4798, 4800, 4816, 4820] | of them in a stored suite: [4781]
+largest spectral difference from the selection database at T*/3, T* and 2T*, by source, % (median, largest): {'2005 database': {'median': 1.5, 'max': 4.9}, 'NGA-West2': {'median': 0.1, 'max': 1.6}}
+analyses: 2166 | status: {'completed': 2166}
+
+## Building example (Section 5.6): Table 3 and the text, peak story drift ratio and peak roof acceleration
+
+                median_dispersion             median_pct            
+R                             2.0   4.0   8.0        2.0   4.0   8.0
+method                                                              
+cs_selection                 0.23  0.36  0.37       2.18  2.46  2.88
+anneal                       0.22  0.35  0.35       2.17  2.43  2.86
+anneal_corr1                 0.22  0.34  0.34       2.17  2.45  2.87
+anneal_divn                  0.22  0.35  0.36       2.18  2.45  2.84
+coordinate_divn              0.21  0.32  0.35       2.16  2.42  2.85
+suites: 200 | not analyzed in full: [{'n': 40, 'method': 'anneal_divn', 'seed': 2, 'used': 39}]
+
+### drift: suite of SuiteSpot against the paired suite of CS_Selection
+ratio of the medians: 0.851 to 1.172
+median ratio by search and strength: 0.982 to 1.000
+by suite size, share within 10% and range: {10: '84.2%, 0.861 to 1.172', 20: '95.0%, 0.851 to 1.093', 30: '100.0%, 0.907 to 1.073', 40: '100.0%, 0.930 to 1.053'}
+dispersion lower than CS_Selection's by a median of 0.001 to 0.038, in 21 to 30 of 40 pairs, by search and strength
+seed-to-seed standard deviation of the log median, by size and strength:
+                   min    max
+method                       
+cs_selection     0.011  0.057
+anneal           0.013  0.054
+anneal_corr1     0.016  0.058
+anneal_divn      0.011  0.069
+coordinate_divn  0.008  0.036
+dispersion, median by selection and strength: 0.208 to 0.371
+median response by strength, median over selections: {2.0: 0.0217, 4.0: 0.0245, 8.0: 0.0286}
+residual of the fitted reference, by strength: {2.0: 0.193, 4.0: 0.228, 8.0: 0.216}
+
+### roof_acc: suite of SuiteSpot against the paired suite of CS_Selection
+ratio of the medians: 0.946 to 1.034
+median ratio by search and strength: 0.997 to 1.001
+by suite size, share within 10% and range: {10: '100.0%, 0.946 to 1.029', 20: '100.0%, 0.972 to 1.034', 30: '100.0%, 0.984 to 1.013', 40: '100.0%, 0.989 to 1.018'}
+dispersion lower than CS_Selection's by a median of -0.003 to 0.008, in 17 to 32 of 40 pairs, by search and strength
+seed-to-seed standard deviation of the log median, by size and strength:
+                   min    max
+method                       
+cs_selection     0.002  0.013
+anneal           0.002  0.012
+anneal_corr1     0.001  0.014
+anneal_divn      0.002  0.009
+coordinate_divn  0.002  0.011
+dispersion, median by selection and strength: 0.034 to 0.054
+median response by strength, median over selections: {2.0: 1.2102, 4.0: 0.6644, 8.0: 0.3656}
+residual of the fitted reference, by strength: {2.0: 0.036, 4.0: 0.023, 8.0: 0.029}

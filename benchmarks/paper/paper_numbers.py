@@ -1,8 +1,12 @@
 """Every number quoted in the results section, computed from the result files (benchmarks/results/*.csv).
 
 Usage: python benchmarks/paper/paper_numbers.py > benchmarks/paper/paper_numbers.md
-(the sections on the CS problems read the .mat files that benchmarks/matlab/run_cs_selection.m writes to
-benchmarks/results/matlab; they are not part of this branch, so paper_numbers.md holds the full output)"""
+Every input is on this branch. Two sections on the CS problems need the .mat files that
+benchmarks/matlab/run_cs_selection.m writes to benchmarks/results/matlab, which carry spectra of database records and
+are not on the branch; what they give is stored in results/cs_matlab_sizes.csv and results/cs_matlab_own_objective.csv,
+which are written again when the .mat files are there. The numbers of the building example (Section 5.6) are read from
+benchmarks/structural_example/out; those of its last paragraph and Table 4 are printed by
+benchmarks/mismatch_study/scripts/06_paper_numbers.py."""
 from __future__ import annotations
 
 import glob
@@ -202,13 +206,13 @@ print("\nMedian objective by method:", cs.groupby("method").objective.median().r
 print("\nWall-clock time (s), median over T*, n and seeds; and range of medians by (T*, n):")
 g = cs.groupby(["method", "t_star", "n"]).seconds.median()
 print(pd.DataFrame(dict(median=cs.groupby("method").seconds.median(), min_med=g.groupby(level=0).min(), max_med=g.groupby(level=0).max())).round(3).to_string())
-nw = RES / "matlab_nowaitbar"
-if nw.exists():   # CS_Selection timed again with a no-op progress bar (same suites, checked here)
-    from scipy.io import loadmat
+runs_ = json.load(open(RES / "cs_selection_runs.json"))
+nw = {(e["t_star"], e["n"]): e for e in runs_.get("matlab_nowaitbar", [])}
+if nw:   # CS_Selection timed again with a no-op progress bar (same suites, checked here)
     rows = []
-    for f in sorted(nw.glob("cs_matlab_T*_n*.mat")):
-        b, a0 = loadmat(f, squeeze_me=True), loadmat(RES / "matlab" / f.name, squeeze_me=True)
-        assert np.array_equal(a0["rec_id"], b["rec_id"]), f
+    for e in runs_["matlab"]:
+        b = nw[(e["t_star"], e["n"])]
+        assert e["rec_id"] == b["rec_id"], e["file"]
         rows.append(dict(t_star=float(b["t_star"]), n=int(b["n"]), nowaitbar=float(np.median(b["seconds"]))))
     nwt = pd.DataFrame(rows).set_index(["t_star", "n"]).nowaitbar
     print("\nCS_Selection without its progress bar (same suites): median by (T*, n) %.3f to %.3f s" % (nwt.min(), nwt.max()))
@@ -217,12 +221,12 @@ if nw.exists():   # CS_Selection timed again with a no-op progress bar (same sui
         print(f"  {m} / CS_Selection without progress bar, by (T*, n): {r.min():.2f} to {r.max():.2f}")
 c1 = cs[(cs.t_star == 1.0) & (cs.n == 30) & (cs.method == CSB)]
 print("\nCS_Selection at T* = 1 s, n = 30: median f %.4f, median time %.3f s%s" % (
-    c1.objective.median(), c1.seconds.median(), (", without progress bar %.3f s" % nwt.loc[(1.0, 30)]) if nw.exists() else ""))
+    c1.objective.median(), c1.seconds.median(), (", without progress bar %.3f s" % nwt.loc[(1.0, 30)]) if nw else ""))
 if CSM.any():   # the same problem with SuiteSpot on the CPU, the device CS_Selection runs on
     cpu_cs = mall[CSM & (mall.backend == "cpu")].groupby("method").seconds.median()
     for m in ["greedy-default", "coordinate", "anneal-64"]:
         print("  %s on the CPU: %.4f s; CS_Selection / that: %.1f as distributed%s" % (
-            m, cpu_cs[m], c1.seconds.median() / cpu_cs[m], (", %.1f without progress bar" % (nwt.loc[(1.0, 30)] / cpu_cs[m])) if nw.exists() else ""))
+            m, cpu_cs[m], c1.seconds.median() / cpu_cs[m], (", %.1f without progress bar" % (nwt.loc[(1.0, 30)] / cpu_cs[m])) if nw else ""))
 print("\nfeasible:", cs.groupby("method").feasible.mean().round(3).to_dict())
 print("\nHeld-out metrics (median over T*, n, seeds):")
 print(cs.groupby("method")[["covariance_rmse", "correlation_rmse", "mean_ks_distance", "mean_abs_skewness", "scale_factor_max", "n_events"]].median().round(3).to_string())
@@ -364,7 +368,7 @@ for case in ["cs", "hv"]:
     print("\nMedian seconds by", by, "and weight:")
     tab = runs.pivot_table(index=by, columns="weight_corr", values="seconds", aggfunc="median")
     print(tab.round(3).to_string())
-    if case == "cs" and nw.exists():
+    if case == "cs" and nw:
         print("\nTime / CS_Selection without its progress bar, range over (T*, n):")
         for wv in tab.columns:
             r = tab[wv] / nwt.reindex(tab.index)
@@ -388,18 +392,25 @@ print(pd.concat([hb, hvw.pivot_table(index="n", columns="weight_corr", values="c
 
 # ---------------------------------------------------------------------------- added after the review of 2026-12-02
 section("CS problems: size (from the files of CS_Selection)")
-from scipy.io import loadmat  # noqa: E402
-
-rows = []
-for f in sorted((RES / "matlab").glob("cs_matlab_T*_n10.mat")):
-    m_ = loadmat(f, squeeze_me=True)
-    k_ = int(m_["ind_tcond"]) - 1
-    x_, mu_, sd_ = m_["sample_big"], np.asarray(m_["mean_req"]), np.asarray(m_["stdevs"])
-    spread = int((sd_ > 1e-4).sum())
-    rows.append(dict(t_star=float(m_["t_star"]), screened=x_.shape[0], coordinates=x_.shape[1],
-                     candidates_scale_le_5=int((np.exp(mu_[k_] - x_[:, k_]) <= 5).sum()),
-                     coordinates_with_spread=spread, pairs=spread * (spread - 1) // 2))
-print(pd.DataFrame(rows).to_string(index=False))
+MATS = {}
+if (RES / "matlab").exists():
+    from scipy.io import loadmat
+    for f in sorted((RES / "matlab").glob("cs_matlab_T*_n*.mat")):
+        m_ = loadmat(f, squeeze_me=True)
+        MATS[(float(m_["t_star"]), int(m_["n"]))] = m_
+if MATS:
+    rows = []
+    for (t_, n_), m_ in sorted(MATS.items()):
+        if n_ != 10:
+            continue
+        k_ = int(m_["ind_tcond"]) - 1
+        x_, mu_, sd_ = m_["sample_big"], np.asarray(m_["mean_req"]), np.asarray(m_["stdevs"])
+        spread = int((sd_ > 1e-4).sum())
+        rows.append(dict(t_star=t_, screened=x_.shape[0], coordinates=x_.shape[1],
+                         candidates_scale_le_5=int((np.exp(mu_[k_] - x_[:, k_]) <= 5).sum()),
+                         coordinates_with_spread=spread, pairs=spread * (spread - 1) // 2))
+    pd.DataFrame(rows).to_csv(RES / "cs_matlab_sizes.csv", index=False)
+print(pd.read_csv(RES / "cs_matlab_sizes.csv").to_string(index=False))
 
 if (RES / "cs_matlab_divn.csv").exists():
     section("CS on the objective of CS_Selection (standard deviation with divisor n; SuiteSpot minimizes that objective)")
@@ -419,21 +430,21 @@ if (RES / "cs_matlab_divn.csv").exists():
     print((100 * (1 - a64.objective_divn / base_.objective_divn.reindex(a64.index))).groupby(level=[0, 1]).median().round(1).to_string())
     print("\nCS_Selection: own objective (divisor n) and Eq. (1): medians %.4f, %.4f" % (base_.objective_divn.median(), base_.objective.median()))
     # the default suites of Sec. 5.3 (optimized on Eq. (1)), scored on the objective of CS_Selection
-    mats = {}
-    for meth_ in ("anneal-64-corr0", "anneal-64-corr1"):
-        sv_ = []
+    if MATS:
+        rows = []
         for f in sorted(glob.glob(str(RES / "corr_suites__corr_cs_*.json"))):
-            sv_ += [e for e in json.load(open(f)) if e["method"] == meth_]
-        rr = []
-        for e in sv_:
-            key = (float(e["t_star"]), int(e["n"]))
-            if key not in mats:
-                mats[key] = loadmat(RES / "matlab" / f"cs_matlab_T{key[0]:g}_n{key[1]}.mat", squeeze_me=True)
-            m_ = mats[key]
-            y = m_["sample_big"][np.asarray(e["records"])] + np.asarray(e["log_scales"])[:, None]
-            own = np.sum((y.mean(0) - m_["mean_req"]) ** 2) + 2 * np.sum((y.std(0, ddof=0) - m_["stdevs"]) ** 2)
-            rr.append(1 - own / base_.objective_divn.loc[(key[0], key[1], int(e["seed"]))])
-        rr = 100 * np.array(rr)
+            for e in json.load(open(f)):
+                if e["method"] not in ("anneal-64-corr0", "anneal-64-corr1"):
+                    continue
+                m_ = MATS[(float(e["t_star"]), int(e["n"]))]
+                y = m_["sample_big"][np.asarray(e["records"])] + np.asarray(e["log_scales"])[:, None]
+                own = np.sum((y.mean(0) - m_["mean_req"]) ** 2) + 2 * np.sum((y.std(0, ddof=0) - m_["stdevs"]) ** 2)
+                rows.append(dict(t_star=float(e["t_star"]), n=int(e["n"]), seed=int(e["seed"]), method=e["method"], objective_divn=own))
+        pd.DataFrame(rows).to_csv(RES / "cs_matlab_own_objective.csv", index=False)
+    own = pd.read_csv(RES / "cs_matlab_own_objective.csv")
+    for meth_ in ("anneal-64-corr0", "anneal-64-corr1"):
+        o_ = own[own.method == meth_].set_index(["t_star", "n", "seed"]).objective_divn
+        rr = 100 * (1 - o_ / base_.objective_divn.reindex(o_.index)).to_numpy()
         print("%s suites of the Eq. (1) runs, scored on the objective of CS_Selection: median reduction %.1f%%, range %.1f to %.1f, lower in %d of %d"
               % (meth_, np.median(rr), rr.min(), rr.max(), (rr > 0).sum(), len(rr)))
 
@@ -540,3 +551,55 @@ print(f"smallest pool of a target set at or below 0.2: {good_min}")
 print(f"pools below {good_min}: {len(below)} target sets, {int((below.objective > 0.2).sum())} above 0.2")
 print(f"pools {good_min} to {int(overlap.pool.max())}: {len(overlap)} target sets, {int((overlap.objective > 0.2).sum())} above 0.2, "
       f"{int((overlap.objective <= 0.2).sum())} at or below")
+
+
+# ---------------------------------------------------------------------------- the building example (Section 5.6)
+ST = ROOT / "benchmarks" / "structural_example"
+section("Building example (Section 5.6): records")
+rc = pd.read_csv(ST / "out" / "record_check_Tstar1s.csv")
+got = rc[rc.files == "found"]
+used_ = rc[rc.in_a_stored_suite == 1]
+print(f"candidates {len(rc)}, with time series {len(got)}; in a stored suite {len(used_)}, of them with time series {int((used_.files == 'found').sum())}")
+print("files:", got.files_named_by.value_counts().to_dict(), "| missing RSN:", rc[rc.files != "found"].RSN.tolist(),
+      "| of them in a stored suite:", used_[used_.files != "found"].RSN.tolist())
+diff_ = got.largest_difference.astype(str).str.rstrip("%").astype(float).abs()     # stored as "+1.5%"
+print("largest spectral difference from the selection database at T*/3, T* and 2T*, by source, % (median, largest):",
+      diff_.groupby(got.files_named_by).agg(["median", "max"]).round(2).to_dict("index"))
+rt_ = pd.read_csv(ST / "out" / "response_table.csv")
+print("analyses:", len(rt_), "| status:", rt_.status.value_counts().to_dict())
+
+section("Building example (Section 5.6): Table 3 and the text, peak story drift ratio and peak roof acceleration")
+sm = pd.read_csv(ST / "out" / "summary_by_method.csv")
+METH = ["cs_selection", "anneal", "anneal_corr1", "anneal_divn", "coordinate_divn"]
+dr = sm[sm.response == "drift"]
+t3 = dr.assign(median_pct=100 * dr.median_of_suite_medians).pivot_table(index="method", columns="R", values=["median_pct", "median_dispersion"])
+print(t3.reindex(METH).round(2).to_string())
+ss = pd.read_csv(ST / "out" / "suite_stats.csv")
+print("suites:", ss.groupby(["n", "method", "seed"]).ngroups, "| not analyzed in full:",
+      ss[ss.coverage < 1][["n", "method", "seed", "used"]].drop_duplicates().to_dict("records"))
+KEYS = ["R", "n", "seed"]
+for resp in ("drift", "roof_acc"):
+    d_ = ss[ss.response == resp]
+    b_ = d_[d_.method == "cs_selection"].set_index(KEYS)
+    o_ = d_[d_.method != "cs_selection"].set_index(KEYS + ["method"])
+    at = pd.MultiIndex.from_arrays([o_.index.get_level_values(k) for k in KEYS])
+    ratio = pd.Series(o_["median"].to_numpy() / b_["median"].reindex(at).to_numpy(), index=o_.index)
+    diff = pd.Series(b_["dispersion"].reindex(at).to_numpy() - o_["dispersion"].to_numpy(), index=o_.index)
+    print(f"\n### {resp}: suite of SuiteSpot against the paired suite of CS_Selection")
+    print(f"ratio of the medians: {ratio.min():.3f} to {ratio.max():.3f}")
+    by = ratio.groupby(level=["method", "R"]).median()
+    print(f"median ratio by search and strength: {by.min():.3f} to {by.max():.3f}")
+    print("by suite size, share within 10% and range:",
+          {int(n): f"{100 * g.between(0.9, 1.1).mean():.1f}%, {g.min():.3f} to {g.max():.3f}" for n, g in ratio.groupby(level="n")})
+    g = diff.groupby(level=["method", "R"])
+    low = g.apply(lambda v: int((v > 0).sum()))
+    print(f"dispersion lower than CS_Selection's by a median of {g.median().min():.3f} to {g.median().max():.3f}, "
+          f"in {low.min()} to {low.max()} of {g.size().iloc[0]} pairs, by search and strength")
+    sd_ = d_.assign(ln=np.log(d_["median"])).groupby(["method", "R", "n"]).ln.std().groupby(level=0).agg(["min", "max"])
+    print("seed-to-seed standard deviation of the log median, by size and strength:")
+    print(sd_.reindex(METH).round(3).to_string())
+    md = d_.groupby(["method", "R"]).dispersion.median()
+    print(f"dispersion, median by selection and strength: {md.min():.3f} to {md.max():.3f}")
+    s_ = sm[sm.response == resp].groupby("R")
+    print("median response by strength, median over selections:", s_.median_of_suite_medians.median().round(4).to_dict())
+    print("residual of the fitted reference, by strength:", s_.reference_fit_residual.first().round(3).to_dict())

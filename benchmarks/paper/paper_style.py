@@ -9,8 +9,10 @@ script so that no script sets fonts, sizes or colours on its own:
     fig, ax = ps.figure("single", aspect=0.72)   # drawn at the width it will be printed at
     ax.plot(x, y, label="Model")
     ax.set_xlabel("Flow velocity (m/s)")           # quantity and unit on every axis
-    ps.panel_labels(fig.axes)                    # (a), (b), ... for multi-panel figures
     ps.save(fig, "figures/fig03_scaling")        # writes .pdf (vector) and .png, and audits the figure
+
+A figure with several panels is saved with ps.save_panels(fig, axes, stem): one file per panel and one
+for the shared legend, so that (a), (b), ... are typeset by LaTeX and not drawn in the figure.
 
 Only Matplotlib is required.
 """
@@ -33,10 +35,9 @@ PAPER = {
     # Width of the text block in the manuscript as compiled now (used for widths given as a fraction).
     "textwidth_mm": 137.2,
     # "sans" or "serif". Use the same family in every figure, including diagrams drawn in LaTeX.
-    "family": "sans",
+    "family": "serif",
     "sans_fonts": ["Arial", "Helvetica", "Liberation Sans", "Nimbus Sans", "TeX Gyre Heros", "DejaVu Sans"],
-    "serif_fonts": ["Times New Roman", "Times", "Liberation Serif", "Nimbus Roman", "TeX Gyre Termes", "STIXGeneral",
-                    "DejaVu Serif"],
+    "serif_fonts": ["DejaVu Serif", "Times New Roman", "Times", "Liberation Serif", "Nimbus Roman", "TeX Gyre Termes", "STIXGeneral"],
     # Text sizes in points at the printed width.
     "base_pt": 8.0,      # axis labels, legend titles, panel labels
     "small_pt": 7.0,     # tick labels, legend entries, annotations
@@ -146,6 +147,86 @@ def panel_labels(axes, style: str = "({})", start: str = "a", x: float = 0.0, y:
                 fontsize=PAPER["base_pt"], fontweight="bold", **kw)
 
 
+def save_panels(fig, axes, stem, formats=("pdf", "png"), composite: bool = True, strict: bool = False,
+                close: bool = True) -> list[Path]:
+    """Save every panel of a multi-panel figure to its own file, so that LaTeX typesets (a), (b), ...
+
+    Writes `stem`_a, `stem`_b, ... (row by row) and, if the figure has a legend below the panels,
+    `stem`_legend. Do not call panel_labels first: the panel files carry no label. The panels are
+    cuts of one figure, so their axes stay aligned, shared axes stay shared, and the widths of a
+    row add up to the figure width; include each file at its natural size with no space between
+    the boxes of a row. `axes` is the array from figure(), one or two dimensional.
+
+    composite=True also writes `stem` itself, the whole figure with (a), (b), ... drawn in, for use
+    outside the manuscript (slides, a README). Do not include that file in the paper.
+    """
+    import numpy as np
+    from matplotlib.transforms import Bbox
+    problems = audit(fig)
+    cut = off_figure(fig)
+    if cut:
+        problems.append("text cut off at the edge of the figure: " + ", ".join(f"'{c}'" for c in cut[:4]))
+    if problems:
+        msg = f"{stem}: " + "; ".join(problems)
+        if strict:
+            raise ValueError(msg)
+        warnings.warn(msg, stacklevel=2)
+    stem = Path(stem)
+    stem.parent.mkdir(parents=True, exist_ok=True)
+    grid = np.asarray(axes, dtype=object)
+    grid = grid.reshape(1, -1) if grid.ndim < 2 else grid
+    fig.canvas.draw()                      # run the layout once, then freeze it
+    engine = fig.get_layout_engine()
+    fig.set_layout_engine("none")
+    rend = fig.canvas.get_renderer()
+    to_in = fig.dpi_scale_trans.inverted()
+    W, H = fig.get_size_inches()
+    box = np.empty(grid.shape, dtype=object)
+    for idx, ax in np.ndenumerate(grid):
+        box[idx] = ax.get_tightbbox(rend).transformed(to_in)
+    legends = list(fig.legends)
+    bottom = 0.0
+    if legends:
+        top = max(lg.get_window_extent(rend).transformed(to_in).y1 for lg in legends)
+        low = min(b.y0 for b in box[-1])
+        if top > low:
+            raise NotImplementedError("save_panels expects the figure legend below the panels (loc='outside lower center')")
+        bottom = 0.5 * (top + low)
+    nr, nc = grid.shape
+    xcut = [0.0] + [0.5 * (max(b.x1 for b in box[:, j]) + min(b.x0 for b in box[:, j + 1])) for j in range(nc - 1)] + [W]
+    ycut = [H] + [0.5 * (min(b.y0 for b in box[i]) + max(b.y1 for b in box[i + 1])) for i in range(nr - 1)] + [bottom]
+    everything = list(grid.ravel()) + legends
+    out = []
+
+    def cut(name, shown, x0, y0, x1, y1):
+        for a in everything:
+            a.set_visible(any(a is s for s in shown))
+        for ext in formats:
+            path = stem.with_name(f"{stem.name}_{name}.{ext}")
+            fig.savefig(path, dpi=PAPER["raster_dpi"], bbox_inches=Bbox([[x0, y0], [x1, y1]]))
+            out.append(path)
+
+    k = 0
+    for i in range(nr):
+        for j in range(nc):
+            cut(chr(ord("a") + k), [grid[i, j]], xcut[j], ycut[i + 1], xcut[j + 1], ycut[i])
+            k += 1
+    if legends:
+        cut("legend", legends, 0.0, 0.0, W, bottom)
+    for a in everything:
+        a.set_visible(True)
+    if composite:
+        panel_labels(grid.ravel())
+        fig.set_layout_engine(engine)
+        for ext in formats:
+            path = stem.with_suffix("." + ext)
+            fig.savefig(path, dpi=PAPER["raster_dpi"])
+            out.append(path)
+    if close:
+        plt.close(fig)
+    return out
+
+
 def series_style(i: int) -> dict:
     """Colour, line style and marker for series i, so series differ by more than colour."""
     return {"color": CATEGORICAL[i % len(CATEGORICAL)], "linestyle": LINESTYLES[i % len(LINESTYLES)],
@@ -178,6 +259,28 @@ def audit(fig) -> list[str]:
     return sorted(set(problems))
 
 
+def off_figure(fig) -> list[str]:
+    """Text that runs past the edge of the figure and would be cut off in the file. The layout cannot
+    shrink a label that is longer than the figure is high or wide: break it onto two lines."""
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+    from matplotlib.text import Text
+    w, h = fig.bbox.width, fig.bbox.height
+    ticks = set()                          # tick labels outside the axis limits exist but are not drawn
+    for ax in fig.axes:
+        for axis in (ax.xaxis, ax.yaxis):
+            ticks.update(id(t) for t in axis.get_ticklabels(which="both"))
+            ticks.add(id(axis.get_offset_text()))
+    cut = []
+    for t in fig.findobj(Text):
+        if id(t) in ticks or not (t.get_visible() and t.get_text().strip()):
+            continue
+        b = t.get_window_extent(rend)
+        if b.x0 < -0.5 or b.y0 < -0.5 or b.x1 > w + 0.5 or b.y1 > h + 0.5:
+            cut.append(t.get_text().strip().replace("\n", " ")[:40])
+    return cut
+
+
 def save(fig, stem, formats=("pdf", "png"), tight: bool = False, strict: bool = False, close: bool = True) -> list[Path]:
     """Save `stem`.pdf (vector) and `stem`.png, after auditing the figure.
 
@@ -186,6 +289,9 @@ def save(fig, stem, formats=("pdf", "png"), tight: bool = False, strict: bool = 
     a PDF. strict=True raises on audit problems instead of warning.
     """
     problems = audit(fig)
+    cut = off_figure(fig)
+    if cut:
+        problems.append("text cut off at the edge of the figure: " + ", ".join(f"'{c}'" for c in cut[:4]))
     if problems:
         msg = f"{stem}: " + "; ".join(problems)
         if strict:

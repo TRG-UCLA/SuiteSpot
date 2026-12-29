@@ -1,0 +1,47 @@
+Share of suites that no single replacement improves by more than 1e-9 of the objective, and the median
+and largest improvement still available (fraction of the objective), conditional cases:
+                       local_optimum  median_gain  max_gain  suites
+case method                                                        
+A    djura-100-passes          1.000       0.0000    0.0000      40
+     djura-10x10               0.750       0.0000    0.1133      40
+     djura-50-passes           1.000       0.0000    0.0000      40
+     djura-default             0.175       0.0489    0.2327      40
+     ss-anneal-64              1.000       0.0000    0.0000      40
+     ss-coordinate             1.000       0.0000    0.0000      40
+     ss-greedy                 0.650       0.0000    0.0546      40
+B    djura-100-passes          1.000       0.0000    0.0000      40
+     djura-10x10               0.475       0.0636    0.2782      40
+     djura-50-passes           1.000       0.0000    0.0000      40
+     djura-default             0.000       0.1477    0.3648      40
+     ss-anneal-64              1.000       0.0000    0.0000      40
+     ss-coordinate             1.000       0.0000    0.0000      40
+     ss-greedy                 0.525       0.0000    0.3430      40
+C    djura-100-passes          1.000       0.0000    0.0000      40
+     djura-10x10               0.075       0.0530    0.3952      40
+     djura-50-passes           1.000       0.0000    0.0000      40
+     djura-default             0.100       0.1317    0.3942      40
+     ss-anneal-64              1.000       0.0000    0.0000      40
+     ss-coordinate             1.000       0.0000    0.0000      40
+     ss-greedy                 0.500       0.0006    0.2333      40
+
+Records per earthquake (a 'record' is one horizontal component here, as in Djura's example):
+case  usable  events  largest_event  max_suite_cap1  max_suite_cap2  max_suite_cap3  max_suite_cap5
+   A     165      28             56              28              50              63              81
+   B     447      60             90              60              97             119             155
+   C    1335     155            159             155             276             342             438
+cap 3: case A n 20 done
+cap 3: case A n 40 done
+cap 3: case B n 20 done
+cap 3: case B n 40 done
+cap 3: case C n 20 done
+cap 3: case C n 40 done
+
+SuiteSpot annealed search with at most 3 records per earthquake (median over 10 seeds):
+         max_feasible  objective  no_cap  cap_over_no_cap  cap_over_djura_default  lower_than_djura  djura_default_max_per_event
+case n                                                                                                                          
+A    20            63     0.0259  0.0210           1.2367                  0.6201                10                          3.5
+     40            63     0.0934  0.0708           1.3190                  1.1202                 0                          7.0
+B    20           119     0.0044  0.0041           1.0287                  0.3439                10                          3.0
+     40           119     0.0011  0.0009           1.1533                  0.3487                10                          6.0
+C    20           342     0.0030  0.0027           1.0711                  0.3395                10                          4.0
+     40           342     0.0007  0.0006           1.1535                  0.4098                10                          6.0

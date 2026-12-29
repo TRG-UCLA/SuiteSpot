@@ -1,0 +1,12 @@
+suites: 1117 | suites with a repeated record, a scale factor out of bounds or a wrong size: 0
+largest relative difference from the objective stored during the runs: 0.0e+00
+ss-anneal-64 / djura-default -> A: median 0.764, lower in 40/40 | B: median 0.289, lower in 40/40 | C: median 0.328, lower in 40/40 | U: median 0.026, lower in 39/39
+ss-anneal-64 / djura-100-passes -> A: median 0.865, lower in 40/40 | B: median 0.517, lower in 38/40 | C: median 0.521, lower in 40/40 | U: median 0.053, lower in 39/39
+ss-coordinate / djura-default -> A: median 0.890, lower in 31/40 | B: median 0.614, lower in 34/40 | C: median 0.747, lower in 32/40 | U: median 0.064, lower in 39/39
+ss-coordinate / djura-100-passes -> A: median 0.993, lower in 21/40 | B: median 1.129, lower in 17/40 | C: median 1.041, lower in 19/40 | U: median 0.125, lower in 38/39
+djura-default / djura-100-passes -> A: median 1.092, lower in 0/40 | B: median 1.793, lower in 0/40 | C: median 1.517, lower in 0/40 | U: median 1.705, lower in 0/39
+ss-anneal-8 / djura-default -> 
+ss-anneal-8 / djura-100-passes -> 
+ss-greedy / djura-default -> A: median 0.904, lower in 29/40 | B: median 0.704, lower in 30/40 | C: median 0.825, lower in 29/40 | U: median 0.149, lower in 39/39
+conditional cases pooled, annealing / Djura default: lower in 120 of 120, median 0.384, range 0.158 to 0.928
+unconditional, Djura default / SuiteSpot coordinate descent (times lower), median by suite size: {10: 8.7, 20: 15.8, 30: 26.4, 40: 24.8}

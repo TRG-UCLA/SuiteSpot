@@ -75,7 +75,7 @@ table, the figure and the record check) and no ground motion, so it can go into 
 - **Outputs.** For every suite, the median and the dispersion of the peak story drift ratio (largest over the
   stories) and of the peak roof acceleration; for every method, the ratio to the CS_Selection suite of the
   same size and seed and the seed-to-seed spread; a LaTeX table and a figure in the paper's style;
-  `out/summary.md` with the numbers in sentences. `draft_section.tex` is the text these numbers go into.
+  `out/summary.md` with the numbers in sentences.
 
 ## What was checked, and what was not
 

@@ -9,7 +9,11 @@ This branch holds the scripts and the results of the benchmarks reported in the 
 |---|---|
 | `results/` | Result files of every benchmark in the paper (CSV and JSON) |
 | `paper/paper_numbers.py`, `paper/paper_numbers.md` | Every number quoted in the paper, computed from `results/`, and its output |
-| `paper/make_figures.py`, `paper/paper_style.py` | The result figures of the paper, written to `paper/figures/` |
+| `paper/make_figures.py`, `paper/fig_feasibility.py`, `paper/fig_match.py`, `paper/paper_style.py` | The result figures of the paper, written to `paper/figures/`: one file per panel, whose labels (a), (b) the paper sets in LaTeX, and the whole figure |
+| `paper/table_methods.py`, `paper/schematic_numbers.py` | The tables of the three methods and of memory; the computed coordinates of two schematics |
+| `structural_example/` | The eight-story building under the stored suites (Section 5.6, Table 3): record check, analyses, summary and results |
+| `mismatch_study/` | Error of the median drift against the mismatch (end of Section 5.6, Table 4), from the stored responses of the building |
+| `djura/` | SuiteSpot and Djura 2.3.0 on targets built by Djura. The scripts call Djura, which is licensed under AGPL-3.0-or-later; they are kept apart from the package, which is BSD 3-Clause and does not use Djura |
 | `run_all.sh`, `review_rerun.sh` | Driver scripts for the runs, stage by stage |
 | `run_experiments.py` | Experiments with SuiteSpot: quality, run time, scaling, memory, ablation, batching, grids, correlation term |
 | `compare_cs_matlab.py`, `matlab/` | The conditional-spectrum problems of CS_Selection (Baker and Lee, 2018) solved by SuiteSpot |
@@ -31,6 +35,7 @@ This branch holds the scripts and the results of the benchmarks reported in the 
 | `batch__*`, `stripes__*`, `stripes_targets__*` | Batched selection and target grids |
 | `repeat__*` | Repeated runs in separate processes, on the CPU and the GPU |
 | `feasibility__*` | Largest feasible suite size |
+| `cs_matlab_sizes.csv`, `cs_matlab_own_objective.csv` | What `paper/paper_numbers.py` takes from the `.mat` files of CS_Selection: sizes of the problems, and the default suites on the objective of CS_Selection |
 | `environment.json` | Software and hardware of the runs |
 
 `cs_selection_runs.json` holds the selections, scale factors, target and run times of CS_Selection, taken from the
@@ -43,8 +48,9 @@ Shokrabadi et al., whose record numbers are the RSN of the NGA-West2 flatfile.
 - The ground-motion databases (NGA-West2 flatfile and the NGA-West2 inelastic-response database of Mazzoni et
   al., 2023); they are distributed by PEER.
 - The `.mat` files of CS_Selection and the `.npz` files of the runs of Shokrabadi et al., which also carry spectra
-  of database records. `paper/paper_numbers.py` reads the `.mat` files for its sections on the conditional-spectrum
-  problems, so without them it stops at those sections; `paper/paper_numbers.md` is its full output.
+  of database records. `paper/paper_numbers.py` runs without them, from the two small tables listed above.
+- The spectra of the suite that `paper/fig_match.py` plots; the script selects the suite again (seed 0), which needs
+  the H+V setup below.
 - The baseline codes: CS_Selection (github.com/bakerjw/CS_Selection) and the code of Shokrabadi et al. (2022).
   The stages that run them, and the H+V setup of `run_experiments.py`, need those codes.
 
@@ -57,6 +63,10 @@ database column now raise an error) do not change these runs. Regenerate the num
 ```bash
 python benchmarks/paper/paper_numbers.py > benchmarks/paper/paper_numbers.md
 python benchmarks/paper/make_figures.py
+python benchmarks/paper/fig_feasibility.py
+python benchmarks/paper/table_methods.py
+python benchmarks/mismatch_study/scripts/06_paper_numbers.py benchmarks/mismatch_study/out/run1    # Table 4
 ```
 
-(needs NumPy, pandas, SciPy and Matplotlib).
+(needs NumPy, pandas, SciPy and Matplotlib). The figures of the paper were drawn with Matplotlib 3.10.9; version 3.11.2
+places the axes slightly differently and cuts off some long axis labels.
