@@ -115,7 +115,9 @@ def test_batched_search_in_blocks_returns_the_same_suites(fixed):
     blocks = optimize_batch(probs, seed=0, score_chunk=97)
     for a, b in zip(whole, blocks):
         assert np.array_equal(a.records, b.records)
-        assert np.allclose(a.log_scales, b.log_scales, atol=1e-5)
+        # Blocks change the order of single-precision sums, and the objective is flat at its minimum, so the
+        # shifts agree to about 1e-5 only (2.3e-5 on macOS with JAX 0.12.2).
+        assert np.allclose(a.log_scales, b.log_scales, atol=1e-4)
 
 
 def test_block_size_is_chosen_from_the_scoring_array():
