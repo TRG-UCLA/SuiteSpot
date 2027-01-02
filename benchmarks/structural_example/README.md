@@ -1,9 +1,11 @@
 # Structural example for the SuiteSpot paper: analysis kit
 
-This kit runs the structural example planned for the paper's move to the Bulletin of Earthquake Engineering:
-the suites already stored with the paper's benchmarks, applied to a nonlinear multistory building by
-response-history analysis. Everything is in place except the ground-motion time series, which PEER does not
-allow to be redistributed.
+This kit runs the structural example of the paper (Section 5.6, Table 3 and Figure 12): the suites stored with
+the paper's benchmarks, applied to a nonlinear multistory building by response-history analysis. Everything is
+here except the ground-motion time series, which PEER does not allow to be redistributed.
+
+The table and the figure can be written again from the stored results, without any ground motion:
+`python 3_summarize.py` reads `runs/` and writes `out/` (the figure needs Matplotlib 3.10.9 for the same layout).
 
 ## What is needed
 
@@ -55,8 +57,10 @@ analyzed). Add `--cases 1 0.2 3` to steps 0 and 1 for all three conditioning per
 `python selftest_synthetic.py` checks that every step runs, on made-up motions; its numbers mean nothing.
 
 What to keep: `out/` holds everything the paper needs (the responses of every record, the suite statistics, the
-table, the figure and the record check) and no ground motion, so it can go into the repository. `runs/` and
-`unzipped/` hold PEER's records and must not; `.gitignore` leaves them out.
+table, the figure and the record check) and no ground motion, so it can go into the repository. Of `runs/`, only
+`manifest.json` and `results.json` of each run package are kept: the description of the model and of the motions,
+and the peak responses, with no time series. The rest of `runs/`, and `unzipped/`, hold PEER's records and must not
+go into the repository; `.gitignore` leaves them out.
 
 ## What it computes
 
@@ -88,9 +92,10 @@ table, the figure and the record check) and no ground motion, so it can go into 
   1.2% at 0.1 s, and within 1.2% of PEER's own values from 0.1 to 10 s.
 - The kit ran end to end on made-up motions for all 368 candidates (`selftest_synthetic.py`), written in every
   layout described above, some inside zip files and some twice: 736 analyses, 400 suite summaries.
-- **No record of the example has been analyzed.** There are no results yet. The files on the TRG G-Drive were
-  not opened: what is said about them comes from the names of the files and folders, and whether the 2005 files
-  give NGA-West2's spectra is not known until step 0 has run on them.
+- The analyses were run in December 2026 on the machine of the paper's benchmarks, with OpenSeesPy 3.7.1: 361 of the
+  368 candidates (197 from NGA-West2 files, 164 from files of the 2005 database that passed the check of step 0),
+  722 motions at each of the three strengths, and all 2,166 analyses completed. The other seven candidates, all of
+  the 2008 Wenchuan earthquake, could not be obtained; one of them is in a stored suite.
 - Not included: the horizontal-and-vertical problem. Its scale factors differ from suite to suite, and a
   building that moves only sideways says nothing about vertical shaking; it needs a different model.
 

@@ -11,9 +11,9 @@ This branch holds the scripts and the results of the benchmarks reported in the 
 | `paper/paper_numbers.py`, `paper/paper_numbers.md` | Every number quoted in the paper, computed from `results/`, and its output |
 | `paper/make_figures.py`, `paper/fig_feasibility.py`, `paper/fig_match.py`, `paper/paper_style.py` | The result figures of the paper, written to `paper/figures/`: one file per panel, whose labels (a), (b) the paper sets in LaTeX, and the whole figure |
 | `paper/table_methods.py`, `paper/schematic_numbers.py` | The tables of the three methods and of memory; the computed coordinates of two schematics |
-| `structural_example/` | The eight-story building under the stored suites (Section 5.6, Table 3): record check, analyses, summary and results |
+| `structural_example/` | The eight-story building under the stored suites (Section 5.6, Table 3, Figure 12): record check, analyses, summary and results. `runs/` holds the description and the peak responses of each run package, without the ground motions |
 | `mismatch_study/` | Error of the median drift against the mismatch (end of Section 5.6, Table 4), from the stored responses of the building |
-| `djura/` | SuiteSpot and Djura 2.3.0 on targets built by Djura. The scripts call Djura, which is licensed under AGPL-3.0-or-later; they are kept apart from the package, which is BSD 3-Clause and does not use Djura |
+| `djura/` | SuiteSpot and Djura 2.3.0 on targets built by Djura (Section 5.8, Table 5). The scripts call Djura, which is licensed under AGPL-3.0-or-later; they are kept apart from the package, which is BSD 3-Clause and does not use Djura |
 | `run_all.sh`, `review_rerun.sh` | Driver scripts for the runs, stage by stage |
 | `run_experiments.py` | Experiments with SuiteSpot: quality, run time, scaling, memory, ablation, batching, grids, correlation term |
 | `compare_cs_matlab.py`, `matlab/` | The conditional-spectrum problems of CS_Selection (Baker and Lee, 2018) solved by SuiteSpot |

@@ -4,8 +4,9 @@ Study of 26 December 2026 for the SuiteSpot paper (Askari and Taciroglu). In the
 paragraph of Section 5.6 and Table 4 (`tab:closeenough` in `sections/examples.tex`).
 
 The study was designed, written and run with an AI tool: Claude (Anthropic; model Claude Fable 5.2), in a
-chat with E. Taciroglu. No author has rerun or checked it yet. "To check it against the paper" below
-says how; the runs behind the table take about 8 minutes on two CPU cores.
+chat with E. Taciroglu. M. Askari reran it on 28 December 2026 on the machine of the paper's benchmarks and
+obtained the same suites and the same table ("How the stored results were made" below). "To check it
+against the paper" says how; the runs behind the table take about 8 minutes on two CPU cores.
 
 There are no new structural analyses. The study uses two files stored with the building example
 (`benchmarks/structural_example` on the `benchmarks` branch of TRG-UCLA/SuiteSpot, unchanged since

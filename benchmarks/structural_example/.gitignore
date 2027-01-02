@@ -1,5 +1,10 @@
 # Never commit ground-motion files: PEER does not allow them to be redistributed.
-runs/
+# Of the run packages only the description and the results are kept (peak values, no time series).
+runs/*
+!runs/*/
+runs/*/*
+!runs/*/manifest.json
+!runs/*/results.json
 unzipped/
 selftest_work/
 __pycache__/
